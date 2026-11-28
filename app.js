@@ -6022,6 +6022,22 @@ async function exportAll(){
     settings.lastBackup = todayKey(); save(); showToast('✅ ' + T6('اتصدّر كل بياناتك', 'Full export ready'));
   } catch(e){ console.error(e); showToast('⚠️ ' + T6('التصدير فشل', 'Export failed')); }
 }
+
+/* ===== v111: "Explain this number" for walking calories ===== */
+function openKcalWhy(){
+  const ar = LANG === 'ar', T = (a, e) => ar ? a : e, k = todayKey(), a = stepBands(k), kg = userKg(), ht = Math.round(heightM() * 100), hasProf = !!(settings.profile && settings.profile.weight || bodyLog.length), box = mkModal('modalKcalWhy');
+  const names = [T('بطيء', 'Slow'), T('متوسط', 'Medium'), T('سريع', 'Fast'), T('جري', 'Running')], rows = []; let kc = 0, hh = 0;
+  for (let i = 0; i < 4; i++){ const st = a[i * 2], sc = a[i * 2 + 1]; if (st > 0 && sc > 0){ const r = paceCalc(st, sc, kg), c = st / sc * 60; kc += r.kcal; hh += r.h; rows.push(`<tr><td>${names[i]}</td><td>${Math.round(st)}</td><td>${Math.round(sc / 60 * 10) / 10}</td><td>${Math.round(c)}</td><td>${(Math.round(stepLenAt(c) * 100) / 100)}</td><td>${r.v.toFixed(1)}</td><td>${(Math.round(metAt(r.v) * 10) / 10)}</td><td><b>${Math.round(r.kcal)}</b></td></tr>`); } }
+  const T0 = dayTotals(k), S = T0.sess, gross = T0.kcal + kg * T0.h;
+  box.innerHTML = `<h3>🔎 ${T('إزاي اتحسبت سعرات المشي', 'How walking calories were calculated')}</h3>
+  <p style="margin:.2rem 0 .6rem;font-size:.85rem">${T('بيانات الحساب: وزن', 'Inputs: weight')} <b>${Math.round(kg)} kg</b> · ${T('طول', 'height')} <b>${ht} cm</b> · ${T('خطوات النهارده', "today's steps")} <b>${T0.steps}</b>${hasProf ? '' : ` · <b style="color:#e0a030">${T('الوزن والطول افتراضيين، حطهم في الملف الشخصي', 'weight/height are defaults, set them in your profile')}</b>`}</p>
+  <div style="overflow-x:auto"><table class="kwt"><thead><tr><th>${T('سرعة', 'Pace')}</th><th>${T('خطوات', 'Steps')}</th><th>${T('دقايق', 'Min')}</th><th>${T('خطوة/د', 'spm')}</th><th>${T('طول الخطوة م', 'Stride m')}</th><th>${T('كم/س', 'km/h')}</th><th>MET</th><th>kcal</th></tr></thead><tbody>${rows.join('') || `<tr><td colspan="8">${T('مفيش خطوات بسرعة مقاسة النهارده', 'No measured-pace steps today')}</td></tr>`}</tbody></table></div>
+  ${S.length ? `<p style="font-size:.85rem"><b>${T('مشيات GPS اتحسبت لوحدها', 'GPS walks counted on their own')}:</b> ${S.map(x => `${(+x.km).toFixed(2)} km · ${Math.round(+x.min)} ${T('د', 'min')} · ${Math.round(+x.kcal)} kcal`).join(' | ')}</p>` : ''}
+  <p style="font-size:.9rem"><b>${T('إجمالي المشي', 'Walking total')}: ${T0.kcal} kcal</b> (${T('صافي', 'net')}) · ${T('مع طاقة الراحة', 'with resting energy')}: <b>${Math.round(gross)} kcal</b></p>
+  <small class="insight2">${T('Tracky بيحسب السعرات "الصافية" أي الزيادة فوق طاقة الراحة (معادلة ACSM)، وده بيمنع إنها تتعدّ مرتين مع احتياجك اليومي. تطبيقات تانية ممكن تعرض الرقم الإجمالي أو تستخدم معادلات تانية (عدد الخطوات × ثابت)، فالفرق طبيعي. قارن الرقم الصافي هنا بنفس الأساس. طول الخطوة بيتقدّر من طولك وإيقاعك، ولما تعمل مشيات GPS بيتعايَر تلقائيًا.', 'Tracky shows NET calories (the extra above resting energy, ACSM equations) so they are not counted twice with your daily needs. Other apps may show the gross number or use other formulas (steps × constant), so a difference is normal. Compare the net figure here on the same basis. Step length is estimated from your height and cadence and is calibrated automatically after GPS walks.')}</small><div class="acts"><button class="cancel" onclick="closeModal('modalKcalWhy')">${T('إغلاق', 'Close')}</button></div>`;
+  $('modalKcalWhy').classList.add('active');
+}
+window.openKcalWhy = openKcalWhy;
 /* step source label: where today's steps come from and when they were last updated */
 const stepSrcMark = (src, n) => { try { progress.stepsSrc = progress.stepsSrc || {}; const k = todayKey(), o = progress.stepsSrc[k] = progress.stepsSrc[k] || {}; o[src] = Date.now(); if (src === 'manual') o.man = (o.man || 0) + (n || 0); const ks = Object.keys(progress.stepsSrc).sort(); while (ks.length > 14) delete progress.stepsSrc[ks.shift()]; } catch(e){} };
 function stepSrcHtml(){
@@ -6030,7 +6046,7 @@ function stepSrcHtml(){
   else parts.push('📲 ' + T6('حسّاس الحركة في التطبيق (بيعدّ والتطبيق مفتوح بس)', 'In-app motion sensor (counts only while the app is open)') + (o.sensor ? ' · ' + T6('آخر خطوة ', 'last step ') + tm(o.sensor) : ''));
   if (o.man) parts.push('✍️ ' + T6('منها ' + o.man + ' خطوة مضافة يدويًا', o.man + ' steps added by hand'));
   parts.push('🛡️ ' + T6('مصدر واحد بس بيعدّ في نفس الوقت، فمفيش خطوة بتتحسب مرتين.', 'Only one source counts at a time, so no step is counted twice.'));
-  return `<div class="box" style="margin-top:.5rem"><small class="stepnote" style="display:block">${parts.map(x => escapeHTML(x)).join('<br>')}</small></div>`;
+  return `<div class="box" style="margin-top:.5rem"><small class="stepnote" style="display:block">${parts.map(x => escapeHTML(x)).join('<br>')}</small><button type="button" class="sec tiny" style="margin-top:.4rem" onclick="openKcalWhy()">🔎 ${T6('اشرح رقم السعرات', 'Explain the calories')}</button></div>`;
 }
 { const _rs = renderSteps; renderSteps = function(){ _rs(); try { const b = $('stepBox'), bx = b && b.querySelector('.box'); if (bx && !bx.querySelector('.stsrc')){ bx.insertAdjacentHTML('beforeend', stepSrcHtml().replace('<div class="box" style="margin-top:.5rem">', '<div class="stsrc" style="margin-top:.4rem">')); } } catch(e){} }; }
 { const _as = addSteps; addSteps = function(n, manual){ if (!manual && NATIVE.ok && NATIVE.st && NATIVE.st.granted) return; _as(n); stepSrcMark(manual ? 'manual' : 'sensor', n); }; }
@@ -6214,7 +6230,10 @@ function paceCalc(steps, secs, kg){ if (!(steps > 0) || !(secs > 0)) return {kca
 function stepBands(k){
   const a = [0, 0, 0, 0, 0, 0, 0, 0], add = arr => { if (Array.isArray(arr)) arr.forEach((x, i) => { if (i < 8) a[i] += +x || 0; }); };
   add((progress.stepsPace || {})[k]); add((progress.stepsPaceW || {})[k]);
-  let known = 0; for (let i = 0; i < 8; i += 2) known += a[i]; const rest = Math.max(0, pdDay(k) - known); if (rest > 0){ a[2] += rest; a[3] += rest * .6; }   // steps with no pace data count as a normal walk (100 steps/min)
+  for (let i = 0; i < 8; i += 2) if (a[i] > 0 && !(a[i + 1] > 0)){ a[i] = 0; a[i + 1] = 0; }   // v111: steps with no measured time are unknown speed, not silently lost (they fall into the default below)
+  const n = pdDay(k); let known = 0; for (let i = 0; i < 8; i += 2) known += a[i];
+  if (n > 0 && known > n){ const f = n / known; for (let i = 0; i < 8; i++) a[i] *= f; known = n; }   // v111: two sources can never explain more steps than the day has, so a step is never counted twice
+  const rest = Math.max(0, n - known); if (rest > 0){ a[2] += rest; a[3] += rest * .6; }   // steps with no pace data count as a normal walk (100 steps/min)
   return a;
 }
 function pct100(a){ const t = a.reduce((x, y) => x + y, 0); if (!(t > 0)) return a.map(() => 0); const raw = a.map(x => x / t * 100), fl = raw.map(Math.floor); let left = 100 - fl.reduce((x, y) => x + y, 0); raw.map((x, i) => [x - fl[i], i]).sort((p, q) => q[0] - p[0]).forEach(p => { if (left > 0){ fl[p[1]]++; left--; } }); return fl; }   // largest-remainder rounding: always exactly 100
@@ -6246,7 +6265,9 @@ function walkList(k, live){   // valid GPS sessions of day k (+ the walk in prog
 }
 function walkDay(k){   // walking only: steps outside sessions + sessions
   const n = pdDay(k), PS = stepStats(k), S = walkList(k), ss = Math.min(n, S.reduce((t, x) => t + (x.steps || 0), 0)), f = n > 0 ? (n - ss) / n : 0;
-  let km = PS.km * f, sec = PS.h * 3600 * f, kcal = PS.kcal * f; S.forEach(x => { km += x.km; sec += x.min * 60; kcal += x.kcal; });
+  let rk = 0, rm = 0, rh = 0; S.forEach(x => { const st = +x.steps || 0, sc = (+x.min || 0) * 60; if (st > 0 && sc > 0){ const r = paceCalc(st, sc, userKg()); rk += r.kcal; rm += r.km; rh += r.h; } });   // v111: take out what the sessions' own steps added at THEIR pace
+  const cl = (v, whole) => Math.max(0, Math.min(v, whole * f * 1.5 + 1e-9));   // never negative, never far above the plain share (guards odd records)
+  let km = S.length ? cl(PS.km - rm, PS.km) : PS.km, sec = S.length ? cl(PS.h * 3600 - rh * 3600, PS.h * 3600) : PS.h * 3600, kcal = S.length ? cl(PS.kcal - rk, PS.kcal) : PS.kcal; S.forEach(x => { km += x.km; sec += x.min * 60; kcal += x.kcal; });
   return {steps:n, km, sec, h:sec / 3600, kcal:Math.round(kcal), v:sec > 0 ? km / (sec / 3600) : 0, share:PS.share, sess:S};
 }
 function dayTotals(k){ const d = walkDay(k); d.gym = gymKcalDay(k); d.other = otherKcalDay(k); d.total = d.kcal + d.gym + d.other; return d; }   // Total activity = walking + workout + other, each counted once
@@ -6359,17 +6380,18 @@ function walkFix(pos){
   const c = pos.coords, t = pos.timestamp || Date.now(); if (!gpsValid(c)){ WALK.rej = (WALK.rej || 0) + 1; return; }   // NaN, out-of-range or 0,0 coordinates: never used, never shown as a signal
   WALK.acc = c.accuracy; WALK.fix = Date.now(); WALK.err = ''; WALK.gpsErr = 0;
   if (!(c.accuracy <= (WALK.last ? WGPS.acc : WGPS.first))) return;                // weak fix: ignore it (the very first fix may be rough, it only sets the start point)
-  const cur = {lat:c.latitude, lon:c.longitude, t}, L = WALK.last;
-  if (!L){ WALK.last = cur; return; }
+  const cur = {lat:c.latitude, lon:c.longitude, t}, L = WALK.last, rE = () => { WALK.eKm = 0; WALK.eMov = 0; WALK.eKc = 0; };   // e* = what the step sensor estimated since the last accepted GPS point
+  if (!L){ WALK.last = cur; rE(); return; }
   const d = haversine(L, cur), dt = (t - L.t) / 1000; if (dt <= 0.4) return;
-  if (dt > WGPS.gap){ WALK.last = cur; WALK.v = 0; return; }          // long silence (tunnel, indoors): restart the track here, the step sensor covered the gap
+  if (dt > WGPS.gap){ WALK.last = cur; WALK.v = 0; rE(); return; }          // long silence (tunnel, indoors): restart the track here, the step sensor covered the gap
   let v = d / dt; if (c.speed != null && c.speed >= 0 && c.accuracy <= 20) v = .6 * c.speed + .4 * v;
-  if (v > WGPS.jump){ WALK.last = cur; return; }                            // GPS jump (faster than a sprinter): drop it
+  if (v > WGPS.jump){ WALK.last = cur; rE(); return; }                            // GPS jump (faster than a sprinter): drop it
   WALK.v = WALK.v ? WALK.v * .5 + v * .5 : v;
-  if (d < Math.max(2, c.accuracy * .35) && v < .7){ WALK.last = cur; WALK.v *= .6; return; }   // jitter while standing: no distance
+  if (d < Math.max(2, c.accuracy * .35) && v < .7){ WALK.last = cur; WALK.v *= .6; rE(); return; }   // jitter while standing: no distance
   { const ac0 = accCad(); if (ac0 != null && ac0 < 15 && d < Math.max(4, c.accuracy * .6)){ WALK.v *= .6; return; } }   // the step sensor says you are not walking and the point is inside the GPS error circle: drift, keep the anchor
-  { const ac = accCad(); if (v > 2.5 && ac != null && ac < 60){ WALK.last = cur; return; } }   // fast but no steps: a vehicle, not a walk
+  { const ac = accCad(); if (v > 2.5 && ac != null && ac < 60){ WALK.last = cur; rE(); return; } }   // fast but no steps: a vehicle, not a walk
   WALK.pts.push([cur.lat, cur.lon]); if (WALK.pts.length > 400) WALK.pts = WALK.pts.filter((_, i) => i % 2 === 0);
+  WALK.km = Math.max(0, WALK.km - Math.min(WALK.eKm || 0, WALK.km)); WALK.mov = Math.max(0, WALK.mov - Math.min(WALK.eMov || 0, WALK.mov)); WALK.kcal = Math.max(0, WALK.kcal - Math.min(WALK.eKc || 0, WALK.kcal)); rE();   // v111: this GPS segment replaces the step-sensor estimate of the same period, so it is counted once
   WALK.km += d / 1000; WALK.mov += dt; WALK.kcal += (metAt(v * 3.6) - 1) * userKg() * dt / 3600; WALK.last = cur;
 }
 function walkMap(pts, h){   // tiny route map: pts = [[lat,lon],...]
@@ -6421,7 +6443,7 @@ async function walkPoll(){
   } catch(e){} finally { WALK.polling = false; }
 }
 function walkTick(){ if (!WALK.on) return; if (WALK.paused){ if (WALK.nat) walkPoll(); walkSaveLive(); walkUI(); return; } if (!WALK.nat){ const c = accCad(), now = Date.now(), dtk = Math.min(10, Math.max(.2, (now - (WALK.tT || now - 1000)) / 1000)), gpsFresh = now - WALK.fix < 4000 && WALK.acc != null && WALK.acc <= 60 && WALK.v > .4;
-    if (!gpsFresh && c != null && c > 25){ const sp = c * stepLenAt(c) / 60; if (sp < 4.5){ WALK.km += sp * dtk / 1000; WALK.mov += dtk; WALK.v = sp; WALK.kcal += (metAt(sp * 3.6) - 1) * userKg() * dtk / 3600; } }
+    if (!gpsFresh && c != null && c > 25){ const sp = c * stepLenAt(c) / 60; if (sp < 4.5){ const dk = sp * dtk / 1000, dc = (metAt(sp * 3.6) - 1) * userKg() * dtk / 3600; WALK.km += dk; WALK.mov += dtk; WALK.v = sp; WALK.kcal += dc; WALK.eKm = (WALK.eKm || 0) + dk; WALK.eMov = (WALK.eMov || 0) + dtk; WALK.eKc = (WALK.eKc || 0) + dc; } }
     else if (!gpsFresh && c === 0) WALK.v *= .5; WALK.tT = now; } WALK.hist.push({t:Date.now(), s:walkSteps()}); if (WALK.hist.length > 40) WALK.hist.shift(); if (WALK.nat) walkPoll(); else if (WALK.tn++ % 6 === 5 && NATIVE.ok) stepNativeSync(); walkSaveLive(); walkUI(); }
 async function walkStart(){   // one start at a time: a double tap can never open two sessions
   if (WALK.on || WALK.starting) return; WALK.starting = true; try { await walkStart0(); } finally { WALK.starting = false; }
@@ -6430,12 +6452,12 @@ async function walkStart0(){
   const ar = LANG === 'ar', P = NATIVE.ok && NATIVE.ped();
   if (P && !P.startWalk) return showToast('⚠️ ' + (ar ? 'نسخة الـ APK على موبايلك قديمة وملهاش مشية GPS في الخلفية. ثبّت الـ APK الجديد.' : 'The APK on this phone is old and has no background GPS walk. Install the new APK.'));
   if (!navigator.geolocation && !(P && P.startWalk)) return showToast('⚠️ ' + (ar ? 'الجهاز مفيهوش GPS' : 'This device has no GPS'));
-  Object.assign(WALK, {sk:null, pk:null, gpsErr:0, rej:0, paused:false, pausedMs:0, pauseT:0, pts:[], rt:[], on:true, nat:false, km:0, mov:0, kcal:0, v:0, acc:null, last:null, hist:[], fix:0, err:'', sum:null, t0:Date.now(), st0:pdDay(todayKey()), nsteps:0, tn:0, polling:false});
+  Object.assign(WALK, {eKm:0, eMov:0, eKc:0, sk:null, pk:null, gpsErr:0, rej:0, paused:false, pausedMs:0, pauseT:0, pts:[], rt:[], on:true, nat:false, km:0, mov:0, kcal:0, v:0, acc:null, last:null, hist:[], fix:0, err:'', sum:null, t0:Date.now(), st0:pdDay(todayKey()), nsteps:0, tn:0, polling:false});
   accOn();
   if (P && P.startWalk){            // Android app: a foreground service records the walk even with the screen off
-    let okLoc = false;
-    try { if (P.requestLocation){ const g = await P.requestLocation(); okLoc = !!g.granted; if (g.granted && !g.precise) showToast('ℹ️ ' + (ar ? 'اختار "الموقع الدقيق (Precise)" علشان السرعة تطلع صح.' : 'Choose "Precise" location so the speed is accurate.')); } } catch(e){}
-    if (!okLoc){ WALK.on = false; renderSteps(); showToast('⚠️ ' + (ar ? 'محتاج إذن الموقع. من إعدادات الموبايل ← التطبيقات ← Tracky ← الأذونات ← الموقع ← اسمح أثناء استخدام التطبيق.' : 'Location permission is needed. Phone Settings > Apps > Tracky > Permissions > Location > Allow while using the app.')); return; }
+    let okLoc = false, impre = false;
+    try { if (P.requestLocation){ const g = await P.requestLocation(); okLoc = !!g.granted && g.precise !== false; impre = !!g.granted && g.precise === false; if (g.granted && !g.precise) showToast('ℹ️ ' + (ar ? 'اختار "الموقع الدقيق (Precise)" علشان السرعة تطلع صح.' : 'Choose "Precise" location so the speed is accurate.')); } } catch(e){}
+    if (!okLoc){ WALK.on = false; renderSteps(); showToast('⚠️ ' + (impre ? (ar ? 'الموقع التقريبي مش كفاية للمشية. فعّل "الموقع الدقيق" من إعدادات الموبايل ← التطبيقات ← Tracky ← الأذونات ← الموقع.' : 'Approximate location is not enough for a walk. Turn on Precise location in Phone Settings > Apps > Tracky > Permissions > Location.') : ar ? 'محتاج إذن الموقع. من إعدادات الموبايل ← التطبيقات ← Tracky ← الأذونات ← الموقع ← اسمح أثناء استخدام التطبيق.' : 'Location permission is needed. Phone Settings > Apps > Tracky > Permissions > Location > Allow while using the app.')); return; }
     try { await P.startWalk({kg:userKg(), stride:stepLenAt(100)}); WALK.nat = true; } catch(e){ WALK.nat = false; WALK.on = false; renderSteps(); showToast('⚠️ ' + (ar ? 'تعذّر تشغيل المشية: ' : 'Could not start the walk: ') + (e && e.message || e)); return; }
     WALK.tick = setInterval(walkTick, 1000); renderSteps(); walkUI(); showToast('🛰️ ' + (ar ? 'المشية شغالة. تقدر تقفل الشاشة.' : 'Walk is recording. You can lock the screen.')); return;
   }
@@ -6451,7 +6473,7 @@ async function walkWatch(first){   // start (or restart after a restore) the bro
 async function walkResume(){        // the app was closed during a walk: pick it up again
   const P = NATIVE.ok && NATIVE.ped(); if (WALK.on || !P || !P.getWalk || WALK.restoring) return;
   if (!WALK.rsDone){ WALK.restoring = true; try { walkUI(); } catch(e){} }
-  try { const r = await P.getWalk(); if (r && r.active){ Object.assign(WALK, {sk:null, pk:null, gpsErr:0, on:true, nat:true, km:r.km, mov:r.mov, kcal:r.kcal, v:r.v, acc:r.fixT ? r.acc : null, fix:r.fixT || 0, nsteps:r.steps, t0:r.t0 || Date.now(), hist:[], sum:null, err:'', polling:false, tn:0, paused:!!r.paused, pausedMs:r.pausedMs || 0, pauseT:Date.now()}); accOn(); clearInterval(WALK.tick); WALK.tick = setInterval(walkTick, 1000); renderSteps(); walkUI(); } } catch(e){} finally { WALK.restoring = false; WALK.rsDone = true; try { walkUI(); } catch(e){} }
+  try { const r = await P.getWalk(); if (r && r.active){ Object.assign(WALK, {eKm:0, eMov:0, eKc:0, sk:null, pk:null, gpsErr:0, on:true, nat:true, km:r.km, mov:r.mov, kcal:r.kcal, v:r.v, acc:r.fixT ? r.acc : null, fix:r.fixT || 0, nsteps:r.steps, t0:r.t0 || Date.now(), hist:[], sum:null, err:'', polling:false, tn:0, paused:!!r.paused, pausedMs:r.pausedMs || 0, pauseT:Date.now()}); accOn(); clearInterval(WALK.tick); WALK.tick = setInterval(walkTick, 1000); renderSteps(); walkUI(); } } catch(e){} finally { WALK.restoring = false; WALK.rsDone = true; try { walkUI(); } catch(e){} }
 }
 async function walkStop(){
   try { navigator.geolocation.clearWatch(WALK.id); } catch(e){} clearInterval(WALK.tick); accOff(); try { WALK.wl && WALK.wl.release(); } catch(e){} WALK.wl = null;
@@ -6549,7 +6571,7 @@ async function stepNativeSync(){
   try {
     const st = await P.status(), was = NATIVE.st && NATIVE.st.granted; NATIVE.st = st; if (!st.available || !st.granted){ if (was) renderSteps(); return; }
     await P.schedule(); const r = await P.getDays(), D = (r && r.days) || {}; if (r && r.pace && typeof r.pace === 'object'){ progress.stepsPace = progress.stepsPace || {}; Object.keys(r.pace).forEach(d => { progress.stepsPace[d] = r.pace[d]; }); } progress.steps = progress.steps || {}; progress.stepsNat = progress.stepsNat || {}; let ch = false;
-    Object.keys(D).forEach(k => { const nat = +D[k] || 0, prev = +progress.stepsNat[k] || 0; if (nat > prev){ progress.steps[k] = (progress.steps[k] || 0) + (nat - prev); progress.stepsNat[k] = nat; ch = true; } });
+    Object.keys(D).forEach(k => { const nat = +D[k] || 0, prev = +progress.stepsNat[k] || 0; if (nat > prev){ progress.steps[k] = (progress.steps[k] || 0) + (nat - prev); progress.stepsNat[k] = nat; ch = true; } else if (nat < prev){ progress.stepsNat[k] = nat; ch = true; } });   // v111: the phone counter was reset (reboot, cleared data): keep the steps already recorded and count new ones from the new base
     if (ch){ save(); stepLive(); } if (!was) renderSteps();
     const tk = todayKey(); NATIVE.off = (progress.steps[tk] || 0) - (+D[tk] || 0); NATIVE.offDay = tk; trackerSync();
   } catch(e){}
@@ -6559,7 +6581,7 @@ async function trackerSync(force){
   const P = NATIVE.ok && NATIVE.ped(); if (!P || !(NATIVE.st && NATIVE.st.granted)) return;
   const on = progress.stepNotif !== false, tk0 = todayKey(), n0 = pdDay(tk0), SS = walkDay(tk0), ref = paceCalc(100, 60, userKg()), kps = n0 > 30 && SS.steps > 0 ? SS.kcal / SS.steps : ref.kcal / 100, mps = n0 > 30 && SS.steps > 0 ? SS.km * 1000 / SS.steps : ref.km * 10, sig = [on, stepGoal(), LANG, userKg().toFixed(1), kps.toFixed(3), mps.toFixed(2), NATIVE.off || 0, NATIVE.offDay].join('|');
   if (!force && NATIVE.trk === sig) return; NATIVE.trk = sig;
-  try { if (on) await P.startTracker({goal:stepGoal(), lang:LANG, kg:userKg(), stride:strideM(), kps, mps, off:NATIVE.off || 0, offDay:NATIVE.offDay || ''}); else await P.stopTracker(); } catch(e){}
+  try { if (on) await P.startTracker({goal:stepGoal(), lang:LANG, kg:userKg(), stride:strideM(), kps, mps, off:NATIVE.off || 0, offDay:NATIVE.offDay || ''}); else await P.stopTracker(); } catch(e){ NATIVE.trk = ''; }   // v111: a failed request is retried next time
 }
 async function nativeEnable(){
   const P = NATIVE.ped(), LN = NATIVE.ln();
@@ -11877,7 +11899,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v110';
+const APP_VER = 'tracky-v111';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
