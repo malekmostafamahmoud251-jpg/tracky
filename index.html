@@ -1587,6 +1587,36 @@ button.bclaim[data-tone]{background:linear-gradient(135deg,#f5a623,#ff7a45)!impo
 @keyframes lnPop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @keyframes lnUp{from{opacity:0;transform:translateY(10px)}to{opacity:.95;transform:none}}
 @keyframes lnBar{to{transform:none}}
+
+/* ---- v115: steps card redesign: ring + three key numbers, details folded away, week chart with goal line ---- */
+.stx{padding:1rem 1rem .9rem}
+.stx-top{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin-bottom:.8rem}.stx-top h3{margin:0}
+.stx-chip{font-size:.72rem;font-weight:700;padding:.28rem .7rem;border-radius:99px;border:1px solid var(--border);background:var(--tool);color:var(--sub);white-space:nowrap}
+.stx-chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent);background:color-mix(in srgb,var(--ok) 10%,var(--card))}.stx-chip.act{background:var(--tool)!important;color:var(--accent)!important;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)!important;box-shadow:none!important;cursor:pointer}
+.stx-hero{display:flex;align-items:center;gap:1.1rem}
+.stx-ring{position:relative;flex:0 0 auto;width:136px;height:136px}.stx-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.stx-tr{fill:none;stroke:var(--inb);stroke-width:10;opacity:.55}.stx-pg{fill:none;stroke:var(--accent);stroke-width:10;stroke-linecap:round;transition:stroke-dashoffset .6s ease}
+.stx-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}.stx-c b{font-family:var(--f-d);font-size:1.9rem;font-weight:700;letter-spacing:-.01em}.stx-c small{color:var(--sub);font-size:.72rem;font-weight:600}
+.stx-side{flex:1;min-width:0;display:flex;flex-direction:column}.stx-side>div{padding:.5rem 0;border-bottom:1px solid var(--border)}.stx-side>div:first-child{padding-top:0}.stx-side>div:last-child{border:0;padding-bottom:0}
+.stx-side small{display:block;color:var(--sub);font-size:.72rem;font-weight:600}.stx-side b{font-family:var(--f-d);font-size:1.25rem;font-weight:700}.stx-side b i{font-style:normal;font-size:.72rem;color:var(--sub);font-weight:600;font-family:inherit}
+.stx-left{margin:.8rem 0 .2rem;font-size:.85rem;color:var(--sub);text-align:center}.stx-left b{color:var(--text);font-family:var(--f-d)}
+.stx-more{margin:.5rem 0 .2rem;border-top:1px solid var(--border);padding-top:.2rem}.stx-more summary{cursor:pointer;list-style:none;padding:.55rem 0;font-weight:700;font-size:.85rem;color:var(--accent);display:flex;justify-content:space-between;align-items:center}
+.stx-more summary::-webkit-details-marker{display:none}.stx-more summary::after{content:'▾';transition:transform .2s}.stx-more[open] summary::after{transform:rotate(180deg)}
+.stx-rows>div{display:flex;justify-content:space-between;gap:1rem;padding:.42rem 0;border-bottom:1px dashed var(--border);font-size:.88rem}.stx-rows>div>span{color:var(--sub)}.stx-rows b{font-weight:700}.stx-kg{cursor:pointer}
+.stx-mix{display:flex;height:8px;border-radius:99px;overflow:hidden;margin:.8rem 0 .4rem;gap:2px}.stx-mix i{display:block;height:100%}
+.stx-mix .m0,.stx-leg .m0{background:color-mix(in srgb,var(--accent) 25%,var(--inb))}.stx-mix .m1,.stx-leg .m1{background:color-mix(in srgb,var(--accent) 50%,var(--inb))}.stx-mix .m2,.stx-leg .m2{background:color-mix(in srgb,var(--accent) 78%,var(--inb))}.stx-mix .m3,.stx-leg .m3{background:var(--accent)}
+.stx-leg{display:flex;flex-wrap:wrap;gap:.3rem .9rem;font-size:.74rem;color:var(--sub)}.stx-leg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:.3rem}
+.stx-note{display:block;color:var(--sub);font-size:.72rem;line-height:1.6;margin-top:.7rem}
+.stx-wkh{display:flex;justify-content:space-between;align-items:baseline;margin:.9rem 0 .2rem;font-size:.8rem;color:var(--sub);font-weight:600}.stx-wkh b{color:var(--text);font-family:var(--f-d)}
+.stx-wk{position:relative;display:flex;gap:.45rem;align-items:flex-end;height:84px;margin:.3rem 0 1rem;padding-bottom:1.1rem}
+.stx-wk::before{content:'';position:absolute;inset-inline:0;bottom:calc(1.1rem + (100% - 1.1rem) * var(--g) / 100);border-top:1.5px dashed color-mix(in srgb,var(--accent) 55%,transparent)}
+.stx-wk>div{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}
+.stx-wk>div i{display:block;width:100%;max-width:26px;border-radius:6px 6px 3px 3px;background:color-mix(in srgb,var(--accent) 32%,var(--inb))}.stx-wk>div.hit i{background:color-mix(in srgb,var(--accent) 65%,var(--inb))}.stx-wk>div.now i{background:var(--accent)}
+.stx-wk small{position:absolute;bottom:-1.1rem;font-size:.68rem;color:var(--sub);font-weight:600}.stx-wk>div.now small{color:var(--text);font-weight:800}
+.stx-acts{display:flex;flex-direction:column;gap:.5rem}.stx .stx-acts button.stx-go[data-tone]{background:var(--accent)!important;color:var(--ink,#fff)!important;border:0!important;box-shadow:none!important}.stx .stx-acts button.stx-go.on[data-tone]{background:var(--danger)!important}.stx-go{width:100%;padding:.8rem 1rem;border-radius:14px;font-weight:800;font-size:.95rem;background:var(--accent)!important;color:var(--ink,#fff)!important;border:0!important}.stx-go.on{background:var(--danger)!important}
+.stx-acts>div{display:flex;gap:.4rem;flex-wrap:wrap}.stx-acts>div button{flex:1 1 auto;padding:.55rem .8rem;border-radius:12px;font-size:.8rem;font-weight:700;background:var(--tool)!important;color:var(--text)!important;border:1px solid var(--border)!important;box-shadow:none!important}
+@media (max-width:360px){.stx-ring{width:116px;height:116px}.stx-c b{font-size:1.6rem}}
+@media (prefers-reduced-motion:reduce){.stx-pg{transition:none}}
 </style>
 </head>
 <body>
@@ -1894,6 +1924,6 @@ button.bclaim[data-tone]{background:linear-gradient(135deg,#f5a623,#ff7a45)!impo
 <script>try{var __r=JSON.parse(localStorage.getItem('trackyResume')||'null');if(__r&&Date.now()-__r.t<43200000)document.documentElement.classList.add('resume')}catch(e){}</script><div id="splash" aria-label="Tracky is loading"><div class="sp-glow"></div><div class="sp-logo"><i class="sp-ring"></i><i class="sp-ring r2"></i><img src="icons/icon-512.png" alt="Tracky logo"></div><div class="sp-word" aria-hidden="true"><i>T</i><i>R</i><i>A</i><i>C</i><i>K</i><i>Y</i></div><div class="sp-tag">Build · Track · Coach</div><div class="sp-bar"><i></i></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=315b0620" defer></script>
+<script src="app.js?v=60843d3e" defer></script>
 </body>
 </html>
