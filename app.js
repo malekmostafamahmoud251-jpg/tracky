@@ -5364,6 +5364,7 @@ function histNotes(q){
 }
 function renderHistory(){
   const l = $('sessionLogList'); if (!l) return;
+  try { const wl = $('walkHistList'); if (wl) wl.innerHTML = walkSessions(todayKey()); } catch(e){}   // v113: GPS walk history lives next to the session history
   if (!sessions.length && !getCks().length){ $('histTop').innerHTML = ''; $('histViews').innerHTML = ''; $('histFilters').innerHTML = ''; l.innerHTML = '<div class="empty"><i>📅</i>No sessions yet.</div>'; return; }
   const q = ($('histSearch').value || '').trim().toLowerCase(), u = unitName(), list = histSessions(), prs = prSessionIds();
   const vol = list.reduce((a, s) => a + (s.volume || 0), 0), days = new Set(list.map(s => localKey(s.date))).size, nts = histNotes('').length;
@@ -6306,7 +6307,7 @@ function renderSteps(){
     <div class="stepmeta"><span>🚶 <b id="stepK">${T.kcal}</b> kcal</span><span>🏋️ <b id="stepG">${T.gym}</b> kcal</span><span title="${LANG === 'ar' ? 'كارديو مسجّل (دراجة، تجديف، سباحة…)' : 'Logged cardio (cycling, rowing, swimming…)'}">➕ <b id="stepO">${T.other}</b> kcal</span><span>🔥 <b id="stepT">${T.total}</b> total</span><span>📏 <b id="stepKm">${T.km.toFixed(2)}</b> km</span></div>
     <small class="stepnote" style="display:block;margin:-.2rem 0 .35rem">${LANG === 'ar' ? '🚶 مشي · 🏋️ تمرين · ➕ نشاط آخر · 🔥 الإجمالي. كلها تقديرية وفوق سعرات الراحة، فمفيش حاجة بتتحسب مرتين.' : '🚶 walking · 🏋️ workout · ➕ other · 🔥 total. All are estimates above your resting burn, so nothing is counted twice.'}</small><div class="stepmeta"><span>⚡ <b id="stepPL">${paceLabel(PS.v, PS.share)}</b> · <b id="stepV">${PS.v.toFixed(1)}</b> ${LANG === 'ar' ? 'كم/س' : 'km/h'}</span><span title="${LANG === 'ar' ? 'نسبة خطواتك حسب السرعة (بطيء / متوسط / سريع وجري)' : 'Share of today\'s steps by pace (slow / normal / fast and running)'}">🐢 ${T.steps > 0 ? PS.share[0] + '%' : '—'}</span><span>🚶 ${T.steps > 0 ? PS.share[1] + '%' : '—'}</span><span>🏃 ${T.steps > 0 ? PS.share[2] + PS.share[3] + '%' : '—'}</span><span data-st="kg" style="cursor:pointer">⚖️ <b>${(+userKg()).toFixed(1)}</b> kg ✎</span></div>
     <div class="stepmeta"><span>⏱ <b id="stepWT">${Math.round(T.sec / 60)}</b> ${LANG === 'ar' ? 'د مشي' : 'min walking'}</span><span>🏁 <b id="stepAP">${paceMin(PS.v)}</b> ${LANG === 'ar' ? 'د/كم متوسط' : 'min/km avg'}</span></div>
-    ${walkSessions(k)}<div id="walkBox"></div>
+    <div id="walkBox"></div>
     <div class="stepbars">${d7.map(x => `<div><i style="height:${Math.round(x[1] / mx * 100)}%"></i><small>${x[0]}</small></div>`).join('')}</div>
     <div class="stepacts">${NATIVE.ok ? (NATIVE.st && NATIVE.st.granted ? '' : '<button type="button" class="sec tiny" data-st="native">' + (LANG === 'ar' ? '🔓 فعّل العدّ في الخلفية' : '🔓 Enable background steps') + '</button>') : `<button type="button" class="sec tiny" data-st="toggle">${STEP.on ? '⏸ Stop counting' : '▶ Start counting'}</button>`}<button type="button" class="sec tiny" data-st="add">＋ Add steps</button><button type="button" class="sec tiny" data-st="goal">🎯 Goal</button><button type="button" class="sec tiny" data-st="walk">🛰️ ${WALK.on ? (LANG === 'ar' ? 'وقّف مشية GPS' : 'Stop GPS walk') : (LANG === 'ar' ? 'مشية بـ GPS' : 'GPS walk')}</button>${NATIVE.ok ? (NATIVE.st && NATIVE.st.granted ? `<button type="button" class="sec tiny" data-st="notif">${progress.stepNotif === false ? '📌 ' + (LANG === 'ar' ? 'شريط الإشعارات: مقفول' : 'Notification bar: Off') : '📌 ' + (LANG === 'ar' ? 'شريط الإشعارات: شغال' : 'Notification bar: On')}</button>` : '') : `<button type="button" class="sec tiny" data-st="notif">${progress.stepNotif ? '📌 Notification bar: On' : '📌 Notification bar: Off'}</button>`}</div>
     <small class="stepnote">${NATIVE.ok ? (NATIVE.st && NATIVE.st.granted ? (LANG === 'ar' ? '✅ الخطوات بتتحسب في الخلفية حتى لو التطبيق أو الموبايل مقفول. الرقم بيتحدّث لما تفتح التطبيق.' : '✅ Steps are counted in the background, even with the app closed or the phone locked. The number updates when you open Tracky.') : (LANG === 'ar' ? 'محتاج إذن النشاط البدني عشان العدّ يشتغل في الخلفية.' : 'Needs the activity permission to count in the background.')) : STEP.on ? 'Counting… keep Tracky open with the screen on. Counting pauses when the screen is off.' : 'Counts steps from your phone motion sensor while Tracky is open. Calories are an estimate from your weight and height.'}</small></div>`;
@@ -10608,11 +10609,12 @@ function macrosFor(kcal, mode){
 const baseKcal = () => { const s = ST(); return +s.kcal > 0 ? +s.kcal : 2000; };
 const hasGoal = () => +ST().kcal > 0;
 const trainedOn = k => sessions.some(s => localKey(s.date) === k);
+function activityFor(k){ try { const d = dayTotals(k); return {total:Math.max(0, d.total || 0), walk:d.kcal || 0, gym:d.gym || 0, other:d.other || 0}; } catch(e){ return {total:0, walk:0, gym:0, other:0}; } }   // net active calories of the day, one source for the whole app
 function targetFor(k){
   const s = ST(), kc = baseKcal(), m = macrosFor(kc, s.mode || 'maintain');
   const p = +s.p > 0 ? +s.p : m.p, f = +s.f > 0 ? +s.f : m.f; let c = +s.c > 0 ? +s.c : Math.max(0, Math.round((kc - 4 * p - 9 * f) / 4));
-  const tb = s.trainAdj !== false && trainedOn(k) ? (+s.tb >= 0 && s.tb !== undefined ? +s.tb : 150) : 0;
-  return {kcal:kc + tb, p, c:c + Math.round(tb / 4), f, train:tb > 0, tb, water:+s.water || 8};
+  const act = activityFor(k); const tb = 0;   // v113: the food budget is the base goal only; walking/gym calories are never added on top
+  return {kcal:kc + tb, p, c:c + Math.round(tb / 4), f, train:trainedOn(k), tb, act, water:+s.water || 8};
 }
 const nutriActive = () => hasGoal() || Object.values(NU.days).some(d => d.meals && d.meals.length);
 
@@ -10878,7 +10880,7 @@ function dayView(){
   if (!hasGoal()) h += `<div class="nf-setup"><div><b>🎯 ${I('Set your daily goal')}</b><small>${I('Tracky can work out calories and macros from your profile in one tap.')}</small></div><button type="button" data-a="setup">${I('Set up')}</button></div>`;
   const w = d.water || 0, wt = tg.water;
   const base = tg.kcal - tg.tb, left = Math.round(tg.kcal - tot.cal), mc = microTotals(k), sc = scores(k, tot, tg);
-  h += `<div class="card nf-sum">${ring(tot.cal, tg.kcal)}<div class="nf-sm"><div class="nf-sh0">${I('Energy summary')}</div><div class="nf-eq"><div><b>${fmt(base)}</b><small>${I('Budget')}</small></div><em>+</em><div><b>${fmt(tg.tb)}</b><small>${I('Exercise')}</small></div><em>−</em><div><b>${fmt(tot.cal)}</b><small>${I('Food')}</small></div><em>=</em><div class="r${left < 0 ? ' neg' : ''}"><b>${fmt(Math.abs(left))}</b><small>${I(left >= 0 ? 'Remaining' : 'Over')}</small></div></div></div></div>`;
+  h += `<div class="card nf-sum">${ring(tot.cal, tg.kcal)}<div class="nf-sm"><div class="nf-sh0">${I('Energy summary')}</div><div class="nf-eq"><div><b>${fmt(base)}</b><small>${I('Budget')}</small></div><em>−</em><div><b>${fmt(tot.cal)}</b><small>${I('Food')}</small></div><em>=</em><div class="r${left < 0 ? ' neg' : ''}"><b>${fmt(Math.abs(left))}</b><small>${I(left >= 0 ? 'Remaining' : 'Over')}</small></div></div></div></div>`;
   h += `<div class="card nf-tg"><div class="nf-sh0">${I('Targets')}</div>${bar('Protein', tot.p, tg.p, 'p')}${bar('Carbs', tot.c, tg.c, 'c')}${bar('Fat', tot.f, tg.f, 'f')}${bar('Fiber', mc.t.fib, mrda('fib'), 'fi')}</div>`;
   if (d.meals.length) h += `<button type="button" class="card nf-scores" data-tone="none" data-a="view" data-v="nutri"><div class="nf-sh0">${I('Nutrition scores')} <em>${I('estimated')}</em><i>›</i></div><div class="nf-scr">${sc.map(o => `<div class="${o.pc < 40 ? 'lo' : o.pc >= 90 ? 'hi' : ''}"><b>${o.pc}%</b><span style="--p:${Math.min(100, o.pc)}%"></span><small>${I(o.l)}</small></div>`).join('')}</div></button>`;
   h += `<div class="nf-add"><button type="button" class="nf-big" data-tone="none" data-a="q-search"><i>🔍</i><span>${I('Search foods (Arabic or English)')}</span></button><div class="nf-ic">${[['q-mic', '🎤', 'Say it'], ['q-text', '✍️', 'Describe'], ['q-photo', '📸', 'Photo'], ['q-scan', '🏷️', 'Barcode'], ['q-quick', '⚡', 'Quick add']].map(([a, e, l]) => `<button type="button" data-tone="none" data-a="${a}" aria-label="${E(I(l))}"><i>${e}</i><small>${I(l)}</small></button>`).join('')}</div></div>`;
@@ -10934,8 +10936,7 @@ function goalsView(){
   if (canCalc()) h += `<div class="nf-calc"><div><small>${I('Your maintenance (estimated)')}</small><b>${fmt(sg.tdee)} ${I('kcal')}</b></div><div><small>${I('Suggested for')} ${I({cut:'Lose fat', maintain:'Maintain', bulk:'Gain muscle'}[mode])}</small><b>${fmt(sg.kcal)} ${I('kcal')} · ${sg.p}${I('P')} ${sg.c}${I('C')} ${sg.f}${I('F')}</b></div><button type="button" data-a="apply">${I('Use these numbers')}</button></div>`;
   else h += `<div class="nf-calc"><small>${I('Add your age, height and weight in your profile and Tracky calculates your calories for you.')}</small><button type="button" class="sec" data-tone="none" data-a="profile">${I('Edit profile')}</button></div>`;
   h += `<div class="nf-sex"><small>${I('Sex for the formula')}</small>${[['male', 'Male'], ['female', 'Female']].map(([k, l]) => `<button type="button" data-tone="none" data-a="sex" data-v="${k}" class="${body().sex === k ? 'on' : ''}">${I(l)}</button>`).join('')}</div>
-  <div class="nf-grid">${num('nfKcal', 'Calories', s.kcal, '2000', 10)}${num('nfP', 'Protein (g)', s.p, I('auto'))}${num('nfC', 'Carbs (g)', s.c, I('auto'))}${num('nfF', 'Fat (g)', s.f, I('auto'))}${num('nfW', 'Water (glasses)', s.water, '8')}${num('nfTb', 'Training-day bonus (kcal)', s.tb === undefined ? 150 : s.tb, '150', 10)}</div>
-  <label class="nf-chk"><input type="checkbox" id="nfAdj"${s.trainAdj !== false ? ' checked' : ''}> <span>${I('Add the bonus on days I train')}</span></label>
+  <div class="nf-grid">${num('nfKcal', 'Calories', s.kcal, '2000', 10)}${num('nfP', 'Protein (g)', s.p, I('auto'))}${num('nfC', 'Carbs (g)', s.c, I('auto'))}${num('nfF', 'Fat (g)', s.f, I('auto'))}${num('nfW', 'Water (glasses)', s.water, '8')}</div>
   <small class="insight2">${I('Leave protein, carbs or fat empty and Tracky fills them from your calories and weight.')}</small>
   <h4 class="nf-sh0">${I('Vitamin and mineral targets')}</h4><div class="nf-grid">${MK.map(x => num('nfM_' + x, MINFO[x][0] + ' (' + MINFO[x][1] + ')', (s.mt || {})[x], MINFO[x][2], 'any')).join('')}</div>
   <button type="button" data-a="saveGoal">${I('Save goal')}</button></div>`;
@@ -11231,7 +11232,7 @@ function saveGoalForm(){
   s.kcal = Math.round(kc);
   [['p', 'nfP', 0, 600], ['c', 'nfC', 0, 1200], ['f', 'nfF', 0, 400]].forEach(([k, id, lo, hi]) => { const x = n(id, lo, hi); if (x === null || x === 0) delete s[k]; else s[k] = Math.round(x); });
   const w = n('nfW', 1, 30); if (w === null) delete s.water; else s.water = Math.round(w);
-  const tb = n('nfTb', 0, 1000); s.tb = tb === null ? 150 : Math.round(tb); s.trainAdj = !!$('nfAdj').checked;
+  s.tb = 0; s.trainAdj = false;
   s.mt = s.mt || {}; MK.forEach(x => { const e = $('nfM_' + x), y = e ? +e.value : 0; if (y > 0) s.mt[x] = y; else delete s.mt[x]; });
   nSave(); return true;
 }
@@ -11899,7 +11900,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v111';
+const APP_VER = 'tracky-v113';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
