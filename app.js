@@ -6224,7 +6224,8 @@ const pdDay = k => ((progress.steps || {})[k]) || 0, stepGoal = () => +progress.
 const strideM = () => ((settings.profile && +settings.profile.height) || 170) * .415 / 100;
 /* ---- v83: walking calories from pace (cadence -> speed -> MET) and body weight; slow, medium and fast walking burn differently ---- */
 const heightM = () => (((settings.profile && +settings.profile.height) || 170) / 100);
-const stepLenAt = c => { const b = c < 85 ? 0 : c < 110 ? 1 : c < 135 ? 2 : 3, cal = +((progress.stepCal || [])[b]) || 0; return cal > .3 && cal < 1.4 ? cal : heightM() * Math.min(.62, .30 + .0016 * c); };   // step length: measured with GPS when available, else height x cadence model
+const strideRatio = c => c <= 100 ? .35 + .0006 * Math.max(0, c) : c <= 140 ? .41 + (c - 100) * .001 : Math.min(.62, .45 + (c - 140) * .006);   // v114: step length / height. Walking stays near 0.41-0.45 (matches a phone health app: ~0.71 m for a 1.75 m person), only real running cadence (140+) stretches it
+const stepLenAt = c => { const b = c < 85 ? 0 : c < 110 ? 1 : c < 135 ? 2 : 3, cal = +((progress.stepCal || [])[b]) || 0; return cal > .3 && cal < 1.4 ? cal : heightM() * strideRatio(c); };   // step length: measured with GPS when available, else height x cadence model
 /* Energy cost: the ACSM equations used by pro fitness apps. VO2 (ml/kg/min) from speed; walking and running have different curves, blended between 6.4 and 8 km/h. Returns gross MET (resting = 1), callers subtract 1 for net active kcal. */
 function metAt(v){ const S = Math.max(0, v) * 1000 / 60, walk = .1 * S, run = .2 * S, w = v <= 6.4 ? 0 : v >= 8 ? 1 : (v - 6.4) / 1.6; return 1 + (walk + (run - walk) * w) / 3.5; }
 function paceCalc(steps, secs, kg){ if (!(steps > 0) || !(secs > 0)) return {kcal:0, km:0, h:0, v:0}; const c = steps / secs * 60, L = stepLenAt(c), km = steps * L / 1000, h = secs / 3600, v = km / h; return {kcal:(metAt(v) - 1) * kg * h, km, h, v}; }   // net kcal: resting energy is already in the daily budget
@@ -6245,7 +6246,8 @@ function stepStats(k){
 }
 const stepKm = (n, k) => k ? stepStats(k).km : paceCalc(n, n * .6, 0).km, stepKcal = (n, k) => Math.round(k ? stepStats(k).kcal : paceCalc(n, n * .6, userKg()).kcal);
 const paceMin = v => { if (!(v > .8)) return '—'; const m = 60 / v; return Math.floor(m) + ':' + String(Math.round((m % 1) * 60) % 60).padStart(2, '0'); };
-function paceLabel(v, sh){ const ar = LANG === 'ar'; if (sh && sh[3] >= 30) return ar ? 'جري' : 'Running'; return v <= 0 ? '—' : v < 4 ? (ar ? 'بطيء' : 'Slow') : v < 5.6 ? (ar ? 'متوسط' : 'Medium') : (ar ? 'سريع' : 'Fast'); }
+function paceLabel(v, sh){ const ar = LANG === 'ar'; if (sh && sh[3] >= 30 && v >= 7.2) return ar ? 'جري' : 'Running';   // v114: fast walking at 135+ steps/min is not running; needs a running speed too
+   return v <= 0 ? '—' : v < 4 ? (ar ? 'بطيء' : 'Slow') : v < 5.6 ? (ar ? 'متوسط' : 'Medium') : (ar ? 'سريع' : 'Fast'); }
 /* ---- v99: ONE source of truth for the day. Day totals = steps outside GPS sessions (pace model) + the GPS sessions themselves, so the day card, the walk card, the month and the notification always agree. Impossible records are kept but flagged, never deleted. ---- */
 const dayOfMs = ms => { const d = new Date(ms); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 function dayBounds(k){ const [y, m, d] = k.split('-').map(Number); return [new Date(y, m - 1, d).getTime(), new Date(y, m - 1, d + 1).getTime()]; }
@@ -11900,7 +11902,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v113';
+const APP_VER = 'tracky-v114';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
