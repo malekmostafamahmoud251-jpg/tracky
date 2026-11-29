@@ -2649,8 +2649,11 @@ function rpgXP(until){
 function prTotal(){ let n = 0; const best = {}; sessions.slice().sort((a,b) => a.date.localeCompare(b.date)).forEach(s => s.exercises.forEach(e => { const top = Math.max(...ws(e).map(t => t.weight)), k = e.name.trim().toLowerCase(); if (best[k] > 0 && top > best[k]) n++; best[k] = Math.max(best[k] || 0, top); })); return n; }
 function bossInfo(){
   const wk = weekAgg(), cur = weekStart(todayKey()), p = wk[shiftDays(cur, -7)], now = wk[cur];
-  const hp = p && p.vol > 0 ? Math.round(p.vol * 1.05) : 0, dmg = now ? now.vol : 0;
-  return {hp, dmg, dead:hp > 0 && dmg >= hp, name:BOSSES[Math.floor(Date.parse(cur) / 6048e5) % BOSSES.length]};
+  const hp = p && p.vol > 0 ? Math.round(p.vol * 1.05) : 0; let dmg = now ? now.vol : 0, weak = null;
+  try { const wp = mvWeakFor(cur); if (wp){ let wv = 0; const end = shiftDays(cur, 6);
+      sessions.forEach(s => { if (s.cardio) return; const k = localKey(s.date); if (k < cur || k > end) return; (s.exercises || []).forEach(e => { const r = mvOf(e.name); if (r && r.d.includes(wp.g)) wv += ws(e).reduce((a, t) => a + (+t.weight || 0) * (+t.reps || 0), 0); }); });
+      dmg += wv * .5; weak = {g:wp.g, vol:Math.round(wv), extra:Math.round(wv * .5)}; } } catch(e){}
+  return {hp, dmg, dead:hp > 0 && dmg >= hp, weak, name:BOSSES[Math.floor(Date.parse(cur) / 6048e5) % BOSSES.length]};
 }
 function rpg(){
   const xp = rpgXP(), lv = levelFromXp(xp), left = xp - xpFor(lv);
@@ -5553,6 +5556,14 @@ function mvHintHtml(){
   if (h.high.length) parts.push((ar ? 'كتير الأسبوع ده: ' : 'High this week: ') + h.high.map(x => x.n + ' (' + x.c + ')').join(ar ? '، ' : ', '));
   return `<div class="mvhint"><div><b>💪 ${ar ? 'توازن العضلات' : 'Muscle balance'}</b><small>${escapeHTML(parts.join(' · '))}</small></div><button type="button" class="sec tiny" onclick="progress.mvHint=todayKey();save();renderHome()" aria-label="${ar ? 'إخفاء' : 'Dismiss'}">✕</button></div>`;
 }
+const MV_MAIN = ['ch', 'ba', 'sd', 'rd', 'bi', 'tri', 'qu', 'ha', 'gl', 'ca', 'ab'], MV_MINOR = ['rd', 'ca', 'ab'];
+function mvWeakFor(wk){   // v128: this week's weak spot = the main muscle with the fewest effective sets over the previous 3 weeks (same all week long)
+  try {
+    const prev = [1, 2, 3].map(k => mvWeek(shiftDays(wk, -7 * k))); if (!prev.some(w => w.sets)) return null;
+    let best = null; MV_MAIN.forEach(g => { const a = prev.reduce((t, w) => t + mvEff(w.m[g]), 0) / 3; if (MV_MINOR.includes(g) && a <= 0) return; if (!best || a < best.a) best = {g, a}; });
+    return best ? {g:best.g, a:+best.a.toFixed(1), goal:10} : null;
+  } catch(e){ return null; }
+}
 function mvNote(name){
   try {
     const r = mvOf(name); if (!r || !r.d.length) return ''; const W = mvWeek(weekStart(todayKey())), ar = LANG === 'ar';
@@ -5953,8 +5964,14 @@ function floatXP(n){ if (!n || !animOn()) return; const e = document.createEleme
     return `<div class="bosscard${bi.dead ? ' dead' : ''}"><div class="bh"><span class="be">${BEMO[idx]}</span><div><b>${tr(bi.name)}</b><small>${Z('Boss level', 'مستوى الزعيم')} ${lv} · ${Z('Defeated', 'اتهزم')} ${P.kills}</small></div><em>${phase[0]} ${phase[1]}</em></div>
       <div class="bhp"><div style="width:${(100 - pct).toFixed(1)}%"></div><i style="left:25%"></i><i style="left:50%"></i><i style="left:75%"></i></div>
       <div class="bnum"><span>${fmtN(Math.max(0, bi.hp - bi.dmg))} / ${fmtN(bi.hp)} kg HP</span><span>${Z('Your hits', 'ضرباتك')}: ${fmtN(bi.dmg)} kg</span></div>
+      ${bi.weak ? `<small class="insight2">🎯 ${Z('Weak point', 'نقطة الضعف')}: <b>${escapeHTML(MVN[bi.weak.g][LANG === 'ar' ? 1 : 0])}</b> · ${Z('hits count ×1.5', 'ضرباتها ×1.5')}${bi.weak.extra ? ' (+' + fmtN(bi.weak.extra) + ' kg)' : ''}</small>` : ''}
       ${bi.dead ? (got ? `<div class="bgot">✅ ${Z('Chest opened this week', 'فتحت الصندوق الأسبوع ده')}</div>` : `<button type="button" class="bclaim" data-tone="none" data-bossclaim="${wk}">🎁 ${Z('Open boss chest', 'افتح صندوق الزعيم')}</button>`) : `<small class="insight2">${Z('Lift ' + fmtN(bi.hp - bi.dmg) + ' kg more this week to win a chest.', 'ارفع ' + fmtN(bi.hp - bi.dmg) + ' كجم كمان الأسبوع ده عشان تكسب صندوق.')}</small>`}
       ${loot ? `<div class="lootrow"><small>${Z('Recent loot', 'آخر جوايز')}</small>${loot}</div>` : ''}</div>`;
+  }
+  function mqHtml(){
+    const wk = weekStart(todayKey()), wp = mvWeakFor(wk); if (!wp) return '';
+    const W = mvWeek(wk), v = mvEff(W.m[wp.g]), ok = v >= wp.goal, got = (progress.mq || {})[wk], nm = MVN[wp.g][LANG === 'ar' ? 1 : 0];
+    return `<div class="box" id="mqBox"><h3>🎯 ${Z('Weak-spot quest', 'مهمة نقطة الضعف')}</h3><div class="goal${ok ? ' done' : ''}"><div class="goal-h"><span>${ok ? '✅' : '💪'} ${Z('Do ' + wp.goal + ' effective sets for ' + nm, 'اعمل ' + wp.goal + ' مجموعات فعّالة لـ ' + nm)}</span><span style="color:var(--accent)">+40 GP</span></div><div class="track"><div style="width:${Math.min(100, Math.round(v / wp.goal * 100))}%"></div></div><div class="goal-v" style="margin:.4rem 0 0"><span>${+Math.min(v, wp.goal).toFixed(1)} / ${wp.goal}</span></div>${ok ? (got ? `<div class="bgot">✅ ${Z('Reward claimed', 'استلمت الجايزة')}</div>` : `<button type="button" class="bclaim" data-tone="none" data-mqclaim="${wk}">🎁 ${Z('Claim', 'استلم')}</button>`) : ''}</div><small class="insight2">${Z('Picked because it got the fewest sets over the last 3 weeks (' + wp.a + ' a week). It also hits the boss harder.', 'اتختارت لأنها أقل عضلة اتمرنت في آخر 3 أسابيع (' + wp.a + ' في الأسبوع). وكمان بتضرب الزعيم أقوى.')}</small></div>`;
   }
   function chainsHtml(){
     return `<div class="box chainsbox" id="chainsBox"><h3>⛓️ ${Z('Quest chains', 'سلاسل المهام')}</h3><small class="insight2">${Z('Finish steps in order. Only workouts after you start a step count.', 'خلّص الخطوات بالترتيب. التمارين بعد بداية الخطوة بس هي اللي بتتحسب.')}</small>` + CHAINS.map(c => {
@@ -5974,12 +5991,13 @@ function floatXP(n){ if (!n || !animOn()) return; const e = document.createEleme
   { const _r = renderChar; renderChar = function(){ _r(); try {
       awardTitles(false);
       const bh = bossHtml(); if ($('boss') && bh) $('boss').innerHTML = bh;
-      const old = $('chainsBox'); if (old) old.remove(); const b = $('boss'); if (b){ const host = b.closest('.box') || b.parentElement; host.insertAdjacentHTML('afterend', chainsHtml()); }
+      const old = $('chainsBox'); if (old) old.remove(); const om = $('mqBox'); if (om) om.remove(); const b = $('boss'); if (b){ const host = b.closest('.box') || b.parentElement; host.insertAdjacentHTML('afterend', mqHtml() + chainsHtml()); }
       const box = $('charBox'); if (box){ const o = box.querySelector('.titlesq'); if (o) o.remove(); const at = box.querySelector('.physq') || box.querySelector('.rdcard'); if (at) at.insertAdjacentHTML('beforebegin', titlesHtml());
         const t = TITLES.find(x => x.id === settings.xtitle); const rc = box.querySelector('.rcls b'); if (t && rc && !rc.querySelector('.ttl')) rc.insertAdjacentHTML('afterend', `<small class="ttl">🏷️ ${escapeHTML(titleName(t))}</small>`); }
     } catch(e){ console.warn('rpg r4', e); } }; }
   document.addEventListener('click', e => {
-    const t = e.target.closest && e.target.closest('[data-xt],[data-bossclaim],[data-chainclaim]'); if (!t) return;
+    const t = e.target.closest && e.target.closest('[data-xt],[data-bossclaim],[data-chainclaim],[data-mqclaim]'); if (!t) return;
+    if (t.dataset.mqclaim){ const wk = t.dataset.mqclaim, wp = mvWeakFor(wk); progress.mq = progress.mq || {}; if (progress.mq[wk] || !wp || mvEff(mvWeek(wk).m[wp.g]) < wp.goal) return; progress.mq[wk] = Date.now(); give(40, Z('Weak-spot quest', 'مهمة نقطة الضعف')); save(); showToast('🎁 +40 GP'); try { confetti(60, .5, .4, 1); } catch(_){} return renderChar(); }
     if (t.dataset.xt !== undefined){ settings.xtitle = t.dataset.xt; save(); return renderChar(); }
     if (t.dataset.bossclaim){ const wk = t.dataset.bossclaim, P = PR(); if (P.boss[wk]) return; const bi = bossInfo(); if (!bi.dead) return; P.boss[wk] = Date.now(); P.kills++; const d = roll(tr(bi.name)); save(); showToast('🎁 +' + d.gp + ' GP'); return renderChar(); }
     if (t.dataset.chainclaim){ const c = CHAINS.find(x => x.id === t.dataset.chainclaim), S = cst(c), st = c.steps[S.i]; if (!st || S.done || countSince(S.since)[st.k] < st.n) return;
@@ -12041,7 +12059,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v127';
+const APP_VER = 'tracky-v128';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
