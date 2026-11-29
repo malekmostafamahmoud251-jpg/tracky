@@ -55,6 +55,7 @@ Create this food|أنشئ الأكلة دي|Créer cet aliment
 Daily goal|الهدف اليومي|Objectif quotidien
 Dairy|ألبان|Produits laitiers
 Dashed line = your goal|الخط المتقطع = هدفك|Ligne pointillée = ton objectif
+Tap a bar to see the day|اضغط على عمود لتشوف اليوم|Touche une barre pour voir le jour
 Day and exercise are required|اليوم والتمرين مطلوبين|Le jour et l'exercice sont requis
 Day not found|اليوم غير موجود|Jour introuvable
 Delete all food data|احذف كل بيانات الأكل|Supprimer toutes les données alimentaires
@@ -2740,7 +2741,7 @@ function renderBody(){
   const c = $('bwChart'), pts = bodyLog.slice(-60);
   if (!pts.length){ c.innerHTML = '<div class="empty" style="padding:1rem">No entries yet.</div>'; return; }
   const diff = pts.length > 1 ? (pts[pts.length - 1].kg - pts[0].kg).toFixed(1) : null;
-  c.innerHTML = lineChart(pts.map(p => ({x:dt(p.date), y:p.kg})), {trend:true}) + `<div style="display:flex;justify-content:space-between;font-weight:700;font-size:.85rem;color:var(--sub)"><span>Now: ${pts[pts.length - 1].kg} kg</span>${diff !== null ? `<span>${diff > 0 ? '+' : ''}${diff} kg · ${pts.length} entries</span>` : ''}</div>`;
+  c.innerHTML = lineChart(pts.map(p => ({x:dt(p.date), y:p.kg})), {trend:true, smooth:true}) + `<div style="display:flex;justify-content:space-between;font-weight:700;font-size:.85rem;color:var(--sub)"><span>Now: ${pts[pts.length - 1].kg} kg</span>${diff !== null ? `<span>${diff > 0 ? '+' : ''}${diff} kg · ${pts.length} entries</span>` : ''}</div>`;
 }
 const LB = 2.20462, isLb = () => settings.unit === 'lb', unitName = () => isLb() ? 'lb' : 'kg';
 const toDisp = kg => isLb() ? +(kg * LB).toFixed(1) : kg, fromDisp = v => isLb() ? +(v / LB).toFixed(2) : v;
@@ -5438,8 +5439,8 @@ function renderBodyWeightTrend(){
   const cut = shiftDays(todayKey(), -rangeDays()), pts = src.filter(x => localKey(x.date) >= cut);
   if (!pts.length){ el.innerHTML = '<div class="empty">Log a weigh-in to see your trend.</div>'; return; }
   const first = pts[0], last = pts[pts.length-1], delta = +(last.kg-first.kg).toFixed(1);
-  el.innerHTML = `<div class="tiles" style="grid-template-columns:repeat(3,1fr);margin-bottom:.7rem">${tile(toDisp(last.kg)+' kg','Latest')}${tile(pts.length>1 ? (delta>0?'+':'')+toDisp(delta)+' kg':'—','Change')}${tile(pts.length,'Weigh-ins')}</div>` + lineChart(pts.map(x=>({x:dt(x.date),y:+x.kg})), {trend:true});
-  if (pts.length > 1) el.innerHTML += `<p class="insight">${delta===0?'Your logged weight is unchanged across this range.':`Your logged weight changed by ${delta>0?'+':''}${toDisp(delta)} kg across ${pts.length} weigh-ins.`} Daily changes can reflect water, food and timing.</p>`;
+  el.innerHTML = `<div class="tiles" style="grid-template-columns:repeat(3,1fr);margin-bottom:.7rem">${tile(toDisp(last.kg)+' kg','Latest')}${tile(pts.length>1 ? (delta>0?'+':'')+toDisp(delta)+' kg':'—','Change')}${tile(pts.length,'Weigh-ins')}</div>` + lineChart(pts.map(x=>({x:dt(x.date),y:+x.kg})), {trend:true, smooth:true});
+  if (pts.length > 1) el.innerHTML += `<p class="insight">${delta===0?'Your logged weight is unchanged across this range.':`Your logged weight changed by ${delta>0?'+':''}${toDisp(delta)} kg across ${pts.length} weigh-ins.`} Daily changes can reflect water, food and timing. The orange line is your 7-weigh-in average, which hides daily noise.</p>`;
 }
 function renderWeekdayChart(){
   const el = $('weekdayChart'); if (!el) return;
@@ -5468,13 +5469,16 @@ function lineChart(pts, opt = {}){
   const X = i => (pl + (n > 1 ? i / (n - 1) : .5) * (W - pl - pr)).toFixed(1), Y = v => (pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb)).toFixed(1);
   const grid = [lo, (lo + hi) / 2, hi].map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)"/><text x="${pl - 5}" y="${+Y(v) + 3}" text-anchor="end" font-size="9" fill="var(--sub)">${Math.round(toDisp(v))}</text>`).join('');
   const path = pts.map((p,i) => X(i) + ',' + Y(p.y)).join(' L');
-  const line = n > 1 ? `<path d="M${path} L${X(n - 1)},${H - pb} L${X(0)},${H - pb} Z" fill="var(--accent)" opacity=".12"/><path d="M${path}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>` : '';
-  let trend = '';
-  if (opt.trend && n > 2){ const mi = (n - 1) / 2, my = ys.reduce((a,b) => a + b, 0) / n; let num = 0, den = 0; ys.forEach((y,i) => { num += (i - mi) * (y - my); den += (i - mi) ** 2; }); const sl = den ? num / den : 0;
+  const rawW = opt.smooth && n >= 5 ? 1.2 : 2.5;
+  const line = n > 1 ? `<path d="M${path} L${X(n - 1)},${H - pb} L${X(0)},${H - pb} Z" fill="var(--accent)" opacity=".12"/><path d="M${path}" fill="none" stroke="var(--accent)" stroke-width="${rawW}" stroke-linejoin="round" opacity="${rawW < 2 ? .55 : 1}"/>` : '';
+  let trend = '', sm = null;
+  if (opt.smooth && n >= 5){ sm = ys.map((_, i) => { const a = ys.slice(Math.max(0, i - 6), i + 1); return a.reduce((x, y) => x + y, 0) / a.length; });
+    trend = `<path d="M${sm.map((v, i) => X(i) + ',' + Y(v)).join(' L')}" fill="none" stroke="#f5a623" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`; }
+  else if (opt.trend && n > 2){ const mi = (n - 1) / 2, my = ys.reduce((a,b) => a + b, 0) / n; let num = 0, den = 0; ys.forEach((y,i) => { num += (i - mi) * (y - my); den += (i - mi) ** 2; }); const sl = den ? num / den : 0;
     trend = `<line x1="${X(0)}" y1="${Y(my - sl * mi)}" x2="${X(n - 1)}" y2="${Y(my + sl * (n - 1 - mi))}" stroke="var(--sub)" stroke-width="1.5" stroke-dasharray="4 4"/>`; }
-  const dots = pts.map((p,i) => `<circle cx="${X(i)}" cy="${Y(p.y)}" r="${p.pr ? 5 : (i === n - 1 ? 5 : 3)}" fill="${p.pr ? '#f5a623' : 'var(--accent)'}"/>`).join('');
-  const xl = [0, n - 1].filter((v,i,a) => a.indexOf(v) === i).map(i => `<text x="${X(i)}" y="${H - 6}" text-anchor="${i ? 'end' : 'start'}" font-size="9" fill="var(--sub)">${pts[i].x}</text>`).join('');
-  const P = escapeHTML(JSON.stringify(pts.map((p, i) => ({x:String(p.x), cx:+X(i), cy:+Y(p.y), v:+toDisp(p.y).toFixed(1)}))));
+  const dots = pts.map((p,i) => `<circle cx="${X(i)}" cy="${Y(p.y)}" r="${p.pr ? 5 : (i === n - 1 ? 5 : (sm ? 2 : 3))}" fill="${p.pr ? '#f5a623' : 'var(--accent)'}"/>`).join('');
+  const xi = n > 6 ? [0, Math.round((n - 1) / 3), Math.round((n - 1) * 2 / 3), n - 1] : [0, n - 1], xl = xi.filter((v,i,a) => a.indexOf(v) === i).map(i => `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : (i === n - 1 ? 'end' : 'middle')}" font-size="9" fill="var(--sub)">${pts[i].x}</text>`).join('');
+  const P = escapeHTML(JSON.stringify(pts.map((p, i) => ({x:String(p.x), cx:+X(i), cy:+Y(p.y), v:+toDisp(p.y).toFixed(1), s:sm ? +toDisp(sm[i]).toFixed(1) : null}))));
   return `<svg class="lc" data-p="${P}" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;direction:ltr">${grid}${line}${trend}${dots}${xl}<text x="${X(n - 1)}" y="${+Y(pts[n - 1].y) - 9}" text-anchor="end" font-size="10" font-weight="700" fill="var(--text)">${Math.round(toDisp(pts[n - 1].y))} ${unitName()}</text><g class="lct" pointer-events="none"></g></svg>`;
 }
 function renderExerciseChart(){
@@ -9803,9 +9807,16 @@ function dsIcons(){
   const show = (svg, ev) => {
     let P; try { P = JSON.parse(svg.dataset.p || '[]'); } catch(e){ return; } if (!P.length) return;
     const r = svg.getBoundingClientRect(), W = svg.viewBox.baseVal.width, x = (ev.clientX - r.left) / r.width * W; let b = P[0]; P.forEach(p => { if (Math.abs(p.cx - x) < Math.abs(b.cx - x)) b = p; });
-    const label = b.x + ' · ' + b.v + ' ' + unitName(), tw = label.length * 5.4 + 14, tx = Math.min(Math.max(b.cx - tw / 2, 2), W - tw - 2), ty = Math.max(b.cy - 32, 2), g = svg.querySelector('.lct'); if (!g) return;
+    const label = b.x + ' · ' + b.v + ' ' + unitName() + (b.s != null ? ' (avg ' + b.s + ')' : ''), tw = label.length * 5.4 + 14, tx = Math.min(Math.max(b.cx - tw / 2, 2), W - tw - 2), ty = Math.max(b.cy - 32, 2), g = svg.querySelector('.lct'); if (!g) return;
     g.innerHTML = `<line x1="${b.cx}" x2="${b.cx}" y1="8" y2="126" stroke="var(--accent)" stroke-dasharray="3 3" opacity=".6"/><circle cx="${b.cx}" cy="${b.cy}" r="6" fill="var(--card)" stroke="var(--accent)" stroke-width="2.5"/><rect x="${tx}" y="${ty}" width="${tw}" height="18" rx="6" fill="var(--text)"/><text x="${tx + tw / 2}" y="${ty + 12.5}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--card)">${escapeHTML(label)}</text>`;
   };
+  const showB = (svg, ev) => {
+    let P; try { P = JSON.parse(svg.dataset.b || '[]'); } catch(e){ return; } if (!P.length) return;
+    const r = svg.getBoundingClientRect(), W = svg.viewBox.baseVal.width, x = (ev.clientX - r.left) / r.width * W; let b = P[0]; P.forEach(p => { if (Math.abs(p.cx - x) < Math.abs(b.cx - x)) b = p; });
+    const tw = b.l.length * 5.4 + 14, tx = Math.min(Math.max(b.cx - tw / 2, 2), W - tw - 2), ty = Math.max(b.cy - 24, 2), g = svg.querySelector('.bct'); if (!g) return;
+    g.innerHTML = `<rect x="${tx}" y="${ty}" width="${tw}" height="18" rx="6" fill="var(--text)"/><text x="${tx + tw / 2}" y="${ty + 12.5}" text-anchor="middle" font-size="10" font-weight="700" fill="var(--card)">${escapeHTML(b.l)}</text>`;
+  };
+  document.addEventListener('pointerdown', e => { const svg = e.target.closest && e.target.closest('svg.bc'); document.querySelectorAll('svg.bc .bct').forEach(g => { if (g.parentNode !== svg) g.innerHTML = ''; }); if (svg) showB(svg, e); });
   const clear = keep => document.querySelectorAll('svg.lc .lct').forEach(g => { if (g.parentNode !== keep) g.innerHTML = ''; });
   document.addEventListener('pointerdown', e => { const svg = e.target.closest && e.target.closest('svg.lc'); clear(svg); if (svg) show(svg, e); });
   document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !e.buttons && !(e.target.closest && e.target.closest('svg.lc'))) return; const svg = e.target.closest && e.target.closest('svg.lc'); if (svg && (e.pointerType !== 'mouse' || true)) show(svg, e); });
@@ -11007,7 +11018,8 @@ function barChart(rows, key, tgKey, colour){
   const bars = rows.map((r, i) => { const x = pl + i * bw + bw * .15, w = bw * .7, y = Y(r[key]); return r.n ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${(H - pb - y).toFixed(1)}" rx="3" fill="${colour}" opacity="${r.k === todayKey() ? 1 : .8}"/>` : `<rect x="${x.toFixed(1)}" y="${H - pb - 2}" width="${w.toFixed(1)}" height="2" rx="1" fill="var(--border)"/>`; }).join('');
   const ty = Y(rows.reduce((a, r) => a + r.tg[tgKey], 0) / n), step = n > 14 ? 5 : 1;
   const lb = rows.map((r, i) => (i % step === 0 || i === n - 1) ? `<text x="${(pl + i * bw + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="9" fill="var(--sub)">${new Date(r.k + 'T12:00:00').getDate()}</text>` : '').join('');
-  return `<svg viewBox="0 0 ${W} ${H}" class="nf-chart" style="direction:ltr">${bars}<line x1="${pl}" x2="${W - pl}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="var(--text)" stroke-width="1.2" stroke-dasharray="4 4" opacity=".6"/>${lb}</svg>`;
+  const B = escapeHTML(JSON.stringify(rows.map((r, i) => ({cx:+(pl + i * bw + bw / 2).toFixed(1), cy:+Y(r[key]).toFixed(1), l:new Date(r.k + 'T12:00:00').toLocaleDateString(LOCALE(), {month:'short', day:'numeric'}) + ' · ' + (r.n ? Math.round(r[key]) : '—') + ' / ' + Math.round(r.tg[tgKey])}))));
+  return `<svg viewBox="0 0 ${W} ${H}" class="nf-chart bc" data-b="${B}" style="direction:ltr;touch-action:pan-y">${bars}<line x1="${pl}" x2="${W - pl}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="var(--text)" stroke-width="1.2" stroke-dasharray="4 4" opacity=".6"/>${lb}<g class="bct" pointer-events="none"></g></svg>`;
 }
 function trendsView(){
   const n = FS.range, S = statsFor(n), a = adaptive();
@@ -11016,7 +11028,7 @@ function trendsView(){
   if (!S.logged) h += `<div class="nf-empty"><i>📈</i><b>${I('No data yet')}</b><small>${I('Log a few meals and your trends show up here.')}</small></div>`;
   else {
     h += `<div class="nf-kpi"><div><b>${fmt(S.avg.cal)}</b><small>${I('avg kcal')}</small></div><div><b>${fmt(S.avg.p)}<small>g</small></b><small>${I('avg protein')}</small></div><div><b>${S.onT}/${S.logged}</b><small>${I('days on target')}</small></div><div><b>${S.pHit}/${S.logged}</b><small>${I('protein goal hit')}</small></div></div>`;
-    h += `<div class="card"><h3>🔥 ${I('Calories')}</h3>${barChart(S.rows, 'cal', 'kcal', 'var(--accent)')}<small class="insight2">${I('Dashed line = your goal')}</small></div>`;
+    h += `<div class="card"><h3>🔥 ${I('Calories')}</h3>${barChart(S.rows, 'cal', 'kcal', 'var(--accent)')}<small class="insight2">${I('Dashed line = your goal')} · ${I('Tap a bar to see the day')}</small></div>`;
     h += `<div class="card"><h3>🥩 ${I('Protein')}</h3>${barChart(S.rows, 'p', 'p', '#3fb27f')}</div>`;
     h += `<div class="card nf-split"><h3>⚖️ ${I('Macro split')}</h3>${splitBar(S.avg)}</div>`;
   }
@@ -12003,7 +12015,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v125';
+const APP_VER = 'tracky-v126';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
