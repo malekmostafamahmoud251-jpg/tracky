@@ -4306,7 +4306,7 @@ function renderTrain(){
         if (both){ const L = s.repsL !== undefined ? s.repsL : s.reps, R = s.repsR !== undefined ? s.repsR : s.reps;
           return `<div class="srow uni${s.done ? ' done' : ''}">${lab}${wt}<input type="number" inputmode="numeric" min="0" data-f="repsL" data-s="${j}" value="${L}" aria-label="Left hand reps"><input type="number" inputmode="numeric" min="0" data-f="repsR" data-s="${j}" value="${R}" aria-label="Right hand reps">${dn}</div>`; }
         return `<div class="srow${s.done ? ' done' : ''}">${lab}${wt}<input type="text" inputmode="text" autocomplete="off" pattern="[0-9_+/]*" data-f="reps" data-s="${j}" value="${escapeHTML(s.repsText || String(s.reps))}" aria-label="Reps (you can type 4_4)">${dn}</div>`; }).join('');
-      item.innerHTML = `<div class="exh"><span class="exn">${escapeHTML(ex.name)}${both ? '<span class="bothtag">L + R</span>' : ''}</span><button type="button" class="icon swp" onclick="exSwap('${day.id}',${k})" aria-label="Replace exercise">🔄</button><span class="badge">${escapeHTML(ex.sets + ' × ' + ex.reps)}</span></div>
+      item.innerHTML = `<div class="exh"><span class="exn">${escapeHTML(ex.name)}${both ? '<span class="bothtag">L + R</span>' : ''}</span><button type="button" class="icon swp" onclick="exSwap('${day.id}',${k})" aria-label="Replace exercise">🔄</button><span class="badge">${escapeHTML(ex.sets + ' × ' + ex.reps)}</span></div>${mvNote(ex.name)}
         <div class="srow${both ? ' uni' : ''}"><small>#</small><small>kg</small>${both ? '<small>Left reps</small><small>Right reps</small>' : '<small>reps</small>'}<small>✓</small></div>` + rows +
         `<div class="row"><button class="sec tiny" data-act="add">＋ Set</button><button class="sec tiny" data-act="rem">－ Set</button><button class="sec tiny" data-act="info" aria-label="Form tips">ⓘ</button></div>` +
         `<details class="more"${(cur.note || cur.rpe || cur.ss) ? ' open' : ''}><summary>⋯ More</summary><div class="row"><button class="sec tiny" data-act="drop">↓ Drop</button><button class="sec tiny${cur.ss ? ' on' : ''}" data-act="ss" aria-label="Superset">🔗</button></div><div class="row"><select class="in" data-f="rpe" aria-label="RPE">${rpeOpts(cur.rpe)}</select><textarea rows="1" class="in note" data-f="note" placeholder="Notes... (try /pr or /up)">${escapeHTML(cur.note || '')}</textarea></div><div class="qn">${['up','down','pain','form','easy','heavy'].map(k => `<button type="button" class="qchip" data-qn="${k}">${escapeHTML(NOTE_SHORT[k])}</button>`).join('')}</div></details>` +
@@ -5533,6 +5533,32 @@ function mvWeek(wk){   // wk = Monday key -> per group direct/indirect work sets
   return {m, sets, guess:[...guess], unk:[...unk]};
 }
 let MV_OFF = 0;
+/* v127: weekly-muscle hint on Home + per-exercise note in the workout */
+const mvEff = x => x.d + .5 * x.i;
+function mvHint(){   // -> {low:[names], high:[names]} or null; only muscles the user really trains, from Thursday on
+  try {
+    const wk = weekStart(todayKey()), dow = Math.round((new Date(todayKey() + 'T12:00:00') - new Date(wk + 'T12:00:00')) / 864e5);
+    if (dow < 3 || progress.mvHint === todayKey()) return null;
+    const cur = mvWeek(wk); if (!cur.sets) return null;
+    const prev = [1, 2, 3].map(k => mvWeek(shiftDays(wk, -7 * k))), ar = LANG === 'ar', low = [], high = [];
+    Object.keys(MVN).forEach(g => { const a = prev.reduce((t, w) => t + mvEff(w.m[g]), 0) / 3, c = mvEff(cur.m[g]), nm = MVN[g][ar ? 1 : 0];
+      if (!['fd', 'tr', 'fa', 'lb', 'ad'].includes(g) && a >= 6 && c < a * .4 && c < 6) low.push({n:nm, c:+c.toFixed(1)});
+      if (c > 22) high.push({n:nm, c:+c.toFixed(1)}); });
+    return low.length || high.length ? {low:low.slice(0, 2), high:high.slice(0, 2)} : null;
+  } catch(e){ return null; }
+}
+function mvHintHtml(){
+  const h = mvHint(); if (!h) return ''; const ar = LANG === 'ar', parts = [];
+  if (h.low.length) parts.push((ar ? 'قليل الأسبوع ده: ' : 'Low this week: ') + h.low.map(x => x.n + ' (' + x.c + ')').join(ar ? '، ' : ', '));
+  if (h.high.length) parts.push((ar ? 'كتير الأسبوع ده: ' : 'High this week: ') + h.high.map(x => x.n + ' (' + x.c + ')').join(ar ? '، ' : ', '));
+  return `<div class="mvhint"><div><b>💪 ${ar ? 'توازن العضلات' : 'Muscle balance'}</b><small>${escapeHTML(parts.join(' · '))}</small></div><button type="button" class="sec tiny" onclick="progress.mvHint=todayKey();save();renderHome()" aria-label="${ar ? 'إخفاء' : 'Dismiss'}">✕</button></div>`;
+}
+function mvNote(name){
+  try {
+    const r = mvOf(name); if (!r || !r.d.length) return ''; const W = mvWeek(weekStart(todayKey())), ar = LANG === 'ar';
+    return `<small class="mvnote">💪 ${r.d.map(g => MVN[g][ar ? 1 : 0] + ' ' + +mvEff(W.m[g]).toFixed(1)).join(' · ')} ${ar ? 'مجموعة فعّالة الأسبوع ده' : 'effective sets this week'}</small>`;
+  } catch(e){ return ''; }
+}
 function renderMuscleVol(){
   const host = $('muscleChart') && $('muscleChart').closest('.box'); if (!host) return; let box = $('muscleVolBox'); if (!box){ box = document.createElement('div'); box.className = 'box'; box.id = 'muscleVolBox'; host.parentNode.insertBefore(box, host); }
   const ar = LANG === 'ar', T3 = (a, e) => ar ? a : e, wk = shiftDays(weekStart(todayKey()), 7 * MV_OFF), W = mvWeek(wk), hist = []; for (let k = 7; k >= 0; k--) hist.push(mvWeek(shiftDays(wk, -7 * k)));
@@ -5694,7 +5720,7 @@ function renderHome(){
   const nxt = state.days.find(d => d.id === nextDayId()) || state.days[0], dn = doneTodayDay(), day = dn || nxt, exs = (dn ? nxt : day).exercises || [], r = rpg(), wk = weekAgg()[weekStart(todayKey())] || {days:new Set()}, goal = weekGoal(), today = todayKey();
   const done = !!dn, last = sessions.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).pop();
   const ckb = (ckDue() && settings.weighSnooze !== todayKey()) ? `<div class="ckbanner"><div class="ckb-t"><b>📅 ${escapeHTML(tr('Monthly check-in'))}</b><small>${escapeHTML(tr(settings.ckSkips ? 'Still waiting for you. It takes one minute.' : 'Weight, a photo and 3 quick questions. See how you progressed.'))}</small></div><div class="ckb-b"><button type="button" onclick="openCheckin()">${escapeHTML(tr('Start'))}</button><button type="button" class="sec tiny" onclick="skipCheckin()">${escapeHTML(tr('Later'))}</button></div></div>` : '';
-  box.innerHTML = ckb + (done
+  box.innerHTML = ckb + mvHintHtml() + (done
     ? `<div class="homecard"><small>${tr('Done today ✅')}</small><h2>${escapeHTML(day.name)}</h2>
     <p>⭐ ${tr('Up next')}: <b>${escapeHTML(nxt.name)}</b> · ${exs.length} ${tr('exercises')}${exs.length ? ' · ' + exs.slice(0,2).map(e => escapeHTML(e.name)).join(', ') + (exs.length > 2 ? '…' : '') : ''}</p>
     <button class="startbtn" onclick="startToday('${nxt.id}')">▶ ${tr('Start')} ${escapeHTML(nxt.name)}</button>
@@ -12015,7 +12041,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v126';
+const APP_VER = 'tracky-v127';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
