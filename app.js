@@ -5364,12 +5364,18 @@ function histNotes(q){
 }
 function renderHistory(){
   const l = $('sessionLogList'); if (!l) return;
-  try { const wl = $('walkHistList'); if (wl) wl.innerHTML = walkSessions(todayKey()); } catch(e){}   // v113: GPS walk history lives next to the session history
-  if (!sessions.length && !getCks().length){ $('histTop').innerHTML = ''; $('histViews').innerHTML = ''; $('histFilters').innerHTML = ''; l.innerHTML = '<div class="empty"><i>📅</i>No sessions yet.</div>'; return; }
+  const ar9 = LANG === 'ar', nts0 = histNotes('').length;
+  const viewsHtml = () => [['list', '📋', tr('Sessions')], ['walk', '🛰️', ar9 ? 'المشي' : 'Walks'], ['cal', '🗓️', tr('Calendar')], ['notes', '📝', tr('Notes')]].map(v => `<button type="button" class="${HS.view === v[0] ? 'on' : ''}" data-hv="${v[0]}">${v[1]} ${escapeHTML(v[2])}${v[0] === 'notes' && nts0 ? ` <em>${nts0}</em>` : ''}</button>`).join('');
+  if (HS.view === 'walk'){   // v117: GPS walks have their own view next to the session history
+    const W = (progress.walks || []).map(walkNorm).filter(x => x && !x.bad && x.type !== 'veh' && x.type !== 'still'), km = W.reduce((a, x) => a + x.km, 0), kc = W.reduce((a, x) => a + (x.kcal || 0), 0), dd = new Set(W.map(x => x.date)).size;
+    $('histTop').innerHTML = `<div class="tiles">${tile(W.length, ar9 ? 'مشيات' : 'Walks')}${tile(dd, ar9 ? 'أيام' : 'Days')}${tile(km.toFixed(1), ar9 ? 'كم' : 'km')}${tile(Math.round(kc).toLocaleString(), ar9 ? 'سعرة' : 'kcal')}</div>`;
+    $('histViews').innerHTML = viewsHtml(); $('histFilters').innerHTML = ''; l.innerHTML = walkSessions(todayKey()); return;
+  }
+  if (!sessions.length && !getCks().length){ $('histTop').innerHTML = ''; $('histViews').innerHTML = (progress.walks || []).length ? viewsHtml() : ''; $('histFilters').innerHTML = ''; l.innerHTML = '<div class="empty"><i>📅</i>No sessions yet.</div>'; return; }
   const q = ($('histSearch').value || '').trim().toLowerCase(), u = unitName(), list = histSessions(), prs = prSessionIds();
   const vol = list.reduce((a, s) => a + (s.volume || 0), 0), days = new Set(list.map(s => localKey(s.date))).size, nts = histNotes('').length;
-  $('histTop').innerHTML = `<div class="tiles" style="grid-template-columns:repeat(4,1fr)">${tile(list.length, 'Sessions')}${tile(days, 'Days')}${tile(Math.round(toDisp(vol)).toLocaleString(), 'Volume (' + u + ')')}${tile(list.filter(s => prs.has(s.id)).length, 'PR sessions')}</div>`;
-  $('histViews').innerHTML = [['list', '📋', 'Sessions'], ['cal', '🗓️', 'Calendar'], ['notes', '📝', 'Notes ' + nts]].map(v => `<button type="button" class="${HS.view === v[0] ? 'on' : ''}" data-hv="${v[0]}">${v[1]} ${escapeHTML(tr(v[2].replace(/ \d+$/, '')))}${v[0] === 'notes' && nts ? ` <em>${nts}</em>` : ''}</button>`).join('');
+  $('histTop').innerHTML = `<div class="tiles">${tile(list.length, 'Sessions')}${tile(days, 'Days')}${tile(Math.round(toDisp(vol)).toLocaleString(), 'Volume (' + u + ')')}${tile(list.filter(s => prs.has(s.id)).length, 'PR sessions')}</div>`;
+  $('histViews').innerHTML = viewsHtml();
   let f = '';
   if (HS.view !== 'notes'){
     f = [['all', 'All time'], ['7', '7 days'], ['30', '30 days'], ['90', '90 days']].map(r => `<button type="button" class="xchip${HS.range === r[0] ? ' on' : ''}" data-hr="${r[0]}">${escapeHTML(tr(r[1]))}</button>`).join('')
@@ -5526,7 +5532,7 @@ function renderMuscleVol(){
     + `<small class="insight2">${T3('المجموعة المباشرة = 1، والمساعدة (غير المباشرة) = 0.5. الإحماء مش بيتحسب. إرشاد عام: 10 إلى 20 مجموعة فعّالة في الأسبوع لكل عضلة لمعظم الناس، وده تقدير مش قاعدة ثابتة.', 'A direct set counts 1, an indirect (helper) set counts 0.5. Warm-ups are not counted. General guide: about 10 to 20 effective sets per muscle per week for most people. An estimate, not a fixed rule.')}</small>`
     + (W.guess.length || W.unk.length ? `<small class="insight2">${T3('ملحوظة: ', 'Note: ')}${W.guess.length ? T3(`${W.guess.length} تمرين اتصنّف بالتقدير من اسمه`, `${W.guess.length} exercise(s) were classified by name`) : ''}${W.guess.length && W.unk.length ? ' · ' : ''}${W.unk.length ? T3(`${W.unk.length} تمرين مش متصنّف ومش محسوب (${W.unk.slice(0, 3).join('، ')})`, `${W.unk.length} unclassified and not counted (${W.unk.slice(0, 3).join(', ')})`) : ''}</small>` : '');
 }
-{ const _rc3 = renderCharts; renderCharts = function(){ _rc3(); try { renderMuscleVol(); } catch(e){} }; }
+{ const _rc3 = renderCharts; renderCharts = function(){ _rc3(); try { renderMuscleVol(); } catch(e){} try { window.relabelSubs && window.relabelSubs(); } catch(e){} }; }
 function renderMuscles(){
   const c = $('muscleChart'), cut = shiftDays(todayKey(), -30), cnt = {}; Object.keys(MUSCLES).forEach(k => cnt[k] = 0); let other = 0;
   sessions.filter(s => localKey(s.date) >= cut).forEach(s => s.exercises.forEach(e => { const m = muscleOf(e.name); if (m) cnt[m] += e.sets.length; else other += e.sets.length; }));
@@ -7371,8 +7377,6 @@ function subnav(panel, defs, always, links){
   (links || []).forEach(l => { const b = document.createElement('button'); b.type = 'button'; b.textContent = l[0]; b.onclick = () => document.querySelector('.tab[data-tab="'+l[1]+'"]').click(); bar.appendChild(b); });
   p.insertBefore(bar, p.firstChild); show(cur);
 }
-subnav('charts', [['Overview',[1,2,9,5]], ['Exercises',[3,8,10]], ['Body',[4]], ['Volume',[6,7]]], [0], [['📅 History','history'], ['🎯 Goals','goals']]);
-subnav('progress', [['Hero',[0]], ['Quests',[2,3,4,5,13]], ['Prizes',[14]], ['Collection',[12]], ['Stats',[1,7,11,6]], ['Body',[8,9,10]]], []);
 window.addEventListener('popstate', e => { const t = e.state && e.state.tab, b = t && document.querySelector('.tab[data-tab="' + t + '"]'); if (b) { window._navPop = true; b.click(); } });
 ['history', 'goals', 'games'].forEach(n => { const p = document.querySelector('.panel[data-panel="' + n + '"]'); if (!p) return; const bar = document.createElement('div'), b = document.createElement('button'); bar.className = 'subnav'; b.type = 'button'; b.textContent = LANG === 'ar' ? '‹ رجوع' : '‹ Back';
   b.onclick = () => { const t = (window._prevTab && !['history', 'goals', 'games'].includes(window._prevTab)) ? window._prevTab : 'home'; document.querySelector('.tab[data-tab="' + t + '"]').click(); }; bar.appendChild(b); p.insertBefore(bar, p.firstChild); });
@@ -7715,7 +7719,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-aiq]
   $('findIn').addEventListener('input', e => render(e.target.value));
   window.openFind = () => { $('findIn').value = ''; render(''); ov.classList.add('active'); setTimeout(() => $('findIn').focus(), 150); };
   const bar = document.querySelector('.appbar'), fb = document.createElement('button'); fb.type = 'button'; fb.className = 'gear'; fb.id = 'findBtn'; fb.setAttribute('aria-label', 'Find a feature'); fb.textContent = '🔎'; fb.onclick = () => openFind();
-  const gear = $('moreBtn'); if (gear){ const wrap = document.createElement('span'); wrap.style.cssText = 'display:flex;gap:.5rem;align-items:center'; gear.before(wrap); wrap.appendChild(fb); wrap.appendChild(gear); }
+  const gear = $('moreBtn'); if (gear){ const wrap = document.createElement('span'); wrap.style.cssText = 'display:flex;gap:.5rem;align-items:center'; gear.before(wrap); wrap.appendChild(fb); wrap.appendChild(gear); const ub = $('updBtn'); if (ub) wrap.prepend(ub); }
   // Home: shortcut row under the week strip, stats tucked into one compact block
   const _rh9 = renderHome; renderHome = function(){ _rh9(); try { const box = $('homeBox'), st = box && box.querySelector('.wkstrip'); if (!st) return;
     st.insertAdjacentHTML('afterend', '<div class="quick">' + [['🛠️', 'Plan', "document.querySelector('.tab[data-tab=builder]').click()"], ['🚶', 'Steps', 'openSteps()'], ['📊', 'Stats', "document.querySelector('.tab[data-tab=charts]').click()"], ['🎮', 'Games', "document.querySelector('.tab[data-tab=games]').click()"], ['🔎', 'All', 'openFind()']].map(q => '<button type="button" class="qk" onclick="' + q[2] + '"><i>' + q[0] + '</i><span>' + tr(q[1]) + '</span></button>').join('') + '</div>'); } catch(e){ console.error(e); } };
@@ -11438,7 +11442,7 @@ try { if (navigator.serviceWorker){ const SWc = navigator.serviceWorker, fire = 
   SWc.addEventListener('message', e => { const v = e.data && e.data.ver; if (!v) return; if (v0 === null) v0 = v; else if (v !== v0){ v0 = v; fire(); } });
   ask(); document.addEventListener('visibilitychange', () => { if (!document.hidden){ SWc.getRegistration().then(r => r && r.update()).catch(() => {}); setTimeout(ask, 2500); } });
   window.addEventListener('pageshow', () => setTimeout(ask, 2500)); } } catch(e){}
-try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) goTo(e.data.go); if (e.data && e.data.update && !$('updBar')){ if (performance.now() < 20000 && !workoutTimerStartedAt && !document.querySelector('.overlay.active') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))){ location.reload(); return; } const d = document.createElement('div'); d.id = 'updBar'; d.innerHTML = '<span>🔄 ' + escapeHTML(tr('New version ready')) + '</span><button type="button">' + escapeHTML(tr('Reload')) + '</button><i>✕</i>'; d.querySelector('button').onclick = () => location.reload(); d.querySelector('i').onclick = () => d.remove(); document.body.appendChild(d); } }); const g0 = new URLSearchParams(location.search).get('go'); if (g0) setTimeout(() => goTo(g0), 900); } catch(e){}
+try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) goTo(e.data.go); if (e.data && e.data.update && !$('updBar') && !$('updGate')){ if (performance.now() < 20000 && !workoutTimerStartedAt && !document.querySelector('.overlay.active') && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))){ location.reload(); return; } const d = document.createElement('div'); d.id = 'updBar'; d.innerHTML = '<span>🔄 ' + escapeHTML(tr('New version ready')) + '</span><button type="button">' + escapeHTML(tr('Reload')) + '</button><i>✕</i>'; d.querySelector('button').onclick = () => location.reload(); d.querySelector('i').onclick = () => d.remove(); document.body.appendChild(d); } }); const g0 = new URLSearchParams(location.search).get('go'); if (g0) setTimeout(() => goTo(g0), 900); } catch(e){}
 
 
 /* feature finder entries (v9 DEST is private, so add keyword aliases through the search box fallback) */
@@ -11927,7 +11931,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v115';
+const APP_VER = 'tracky-v117';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -11947,13 +11951,43 @@ try { localStorage.removeItem('trackySub_games'); } catch(e){}
 (function(){
   const p = document.querySelector('.panel[data-panel="progress"]'); if (!p || $('buildBox')) return;
   const bx = document.createElement('div'); bx.className = 'box'; bx.id = 'buildBox'; p.appendChild(bx);
-  const old = p.querySelector('.subnav'); if (old) old.remove(); try { localStorage.removeItem('trackySub_progress'); } catch(e){}
-  const n = [...p.children].filter(e => e.classList.contains('box')).length - 1;
-  subnav('progress', [['🧑 Hero',[0]], ['⚡ Build',[n]], ['📜 Quests',[2,3,4,5,13]], ['🎁 Rewards',[14,12]], ['📈 Records',[1,7,11,6]], ['📏 Body',[8,9,10]]], []);
+  /* v117: sections are matched by what a box CONTAINS, not by its position, so boxes added later (muscle sets, training report, quest chains) land in the right place */
+  const SUBL = (en, ar) => LANG === 'ar' ? ar : en;
+  function subnavK(panel, defs, flags){
+    const pn = document.querySelector('.panel[data-panel="' + panel + '"]'); if (!pn) return null;
+    const old = pn.querySelector('.subnav'); if (old) old.remove();
+    const bar = document.createElement('div'); bar.className = 'subnav'; const key = 'trackySubK_' + panel; let cur = 0; try { cur = Math.min(defs.length - 1, Math.max(0, +localStorage.getItem(key) || 0)); } catch(e){}
+    const has = (bx, sels) => sels.some(s => s[0] === '#' && /^#[\w-]+$/.test(s) ? (bx.id === s.slice(1) || !!bx.querySelector(s)) : !!bx.querySelector(s));
+    const secOf = bx => { for (let i = 0; i < defs.length; i++) if (has(bx, defs[i][2])) return i; return 0; };   // unknown boxes fall into the first section instead of vanishing
+    const apply = () => { [...pn.children].filter(e => e.classList.contains('box')).forEach(bx => { const rng = flags && flags.range && bx.querySelector('#rangeChips'); const s = secOf(bx); bx.style.display = rng ? (flags.range.includes(cur) ? '' : 'none') : (s === cur ? '' : 'none'); }); };
+    const label = () => [...bar.querySelectorAll('button[data-i]')].forEach(b => { const d = defs[+b.dataset.i]; b.textContent = SUBL(d[0], d[1]); });
+    const show = i => { cur = i; try { localStorage.setItem(key, i); } catch(e){} bar.querySelectorAll('button[data-i]').forEach(b => b.classList.toggle('on', +b.dataset.i === i)); apply(); };
+    defs.forEach((d, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.onclick = () => { buzz(8); show(i); window.scrollTo(0, 0); }; bar.appendChild(b); });
+    pn.insertBefore(bar, pn.firstChild); label(); show(cur);
+    let tm = 0; new MutationObserver(() => { clearTimeout(tm); tm = setTimeout(apply, 30); }).observe(pn, {childList:true});
+    return {apply, label, show};
+  }
+  const moveBody = () => { const pr = p, ch = document.querySelector('.panel[data-panel="charts"]'); if (!ch) return;
+    [['#ckStatus'], ['#mPart'], ['#photoGrid'], ['button[onclick^="showReport"]']].forEach(([s]) => { const el = pr.querySelector(s), bx = el && el.closest('.box'); if (bx && bx.parentElement === pr) ch.appendChild(bx); }); };
+  moveBody();
+  const SUBS = [];
+  SUBS.push(subnavK('charts', [
+    ['Overview', 'نظرة عامة', ['#insights', '#anSum', '#trainRepBox', '#consistencyChart']],
+    ['Strength', 'القوة', ['#exerciseChart', '#improvers', '#prGrid']],
+    ['Muscles', 'العضلات', ['#muscleVolBox', '#muscleChart']],
+    ['Volume', 'الحجم', ['#weeklyVolumeChart', '#weekdayChart']],
+    ['Body', 'الجسم', ['#bodyWeightTrend', '#ckStatus', '#mPart', '#photoGrid', 'button[onclick^="showReport"]']]], {range:[0, 1, 2, 3]}));
+  SUBS.push(subnavK('progress', [
+    ['Hero', 'البطل', ['#charBox']],
+    ['Build', 'البناء', ['#buildBox']],
+    ['Quests', 'المهام', ['#boss', '#chainsBox', '#wcBox', '#quests', '#mchal', '#qBoard']],
+    ['Rewards', 'الجوائز', ['#pzBoard', '#skillTree']],
+    ['Records', 'السجلات', ['#prLog', '#streakBig', '#heat']]]));
+  window.relabelSubs = () => SUBS.forEach(s => s && s.label());
   const mv = () => { const cb = $('charBox'); if (!cb) return; const b = $('buildBox'); b.innerHTML = '';
     ['.rpgv2', '.physq', '.rdcard'].forEach(sel => { const el = cb.querySelector(sel); if (el) b.appendChild(el); });
     if (!b.children.length) b.innerHTML = '<div style="color:var(--sub);padding:1rem 0">' + escapeHTML(tr('Log a workout to grow your build.')) + '</div>'; };
-  const sc = () => { const c = $('chainsBox'); if (!c) return; const on = p.querySelector('.subnav button.on'); c.style.display = on && /Quests/.test(on.textContent) ? '' : 'none'; };
+  const sc = () => {};
   p.addEventListener('click', e => { if (e.target.closest('.subnav button')) setTimeout(sc, 0); });
   const _r = renderChar; renderChar = function(){ _r(); try { mv(); sc(); } catch(e){ console.warn('build page', e); } };
   try { mv(); sc(); } catch(e){}
@@ -11994,18 +12028,31 @@ async function checkUpdate(force){
   try { const r = await fetch('sw.js?c=' + Date.now(), {cache:'no-store'}); if (!r.ok) return null; const m = (await r.text()).match(/VER\s*=\s*'(tracky-v[^']+)'/);
     if (!m) return null; if (m[1] === APP_VER) return false; if (!force && UPD_SKIP === m[1]) return true; showUpdPrompt(m[1]); return true; } catch(e){ return null; }
 }
-async function applyUpdate(){
+async function applyUpdate(ver){
   try { save(); } catch(e){}
+  try { const o = JSON.parse(localStorage.getItem('trackyUpdTry') || '{}'), now = Date.now(); localStorage.setItem('trackyUpdTry', JSON.stringify(o.v === ver && now - (o.t || 0) < 600000 ? {v:ver, n:(o.n || 0) + 1, t:now} : {v:ver, n:1, t:now})); } catch(_){}
   try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.unregister())); const ks = await caches.keys(); await Promise.all(ks.filter(k => k.startsWith('tracky-v')).map(k => caches.delete(k))); } catch(_){}
   location.replace(location.pathname + '?r=' + Date.now());
 }
+/* v116: forced update. A newer version blocks the app behind one full-screen "Update now" screen (no close button, data is saved first).
+   Safety valve: if two update attempts for the same version fail within 10 minutes (stale CDN), fall back to the dismissible bar so nobody is locked out. */
+function updTries(ver){ try { const o = JSON.parse(localStorage.getItem('trackyUpdTry') || '{}'); return o.v === ver && Date.now() - (o.t || 0) < 600000 ? (o.n || 0) : 0; } catch(e){ return 0; } }
+function showUpdGate(ver){
+  if ($('updGate')) return; const ar = LANG === 'ar', T = (a, c) => ar ? a : c, d = document.createElement('div'); d.id = 'updGate'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-modal', 'true');
+  d.innerHTML = `<div class="ug-card"><div class="ug-ic">🔄</div><h2>${T('في نسخة جديدة من Tracky', 'A new version of Tracky is ready')}</h2><p>${T('لازم تحدّث التطبيق عشان تكمل. بياناتك محفوظة ومش هتتمسح.', 'You need to update to keep going. Your data is saved and stays safe.')}</p><button type="button" data-tone="none" class="ug-btn">${T('حدّث دلوقتي', 'Update now')}</button><small>${escapeHTML(String(APP_VER).replace('tracky-', ''))} → ${escapeHTML(String(ver).replace('tracky-', ''))}</small></div>`;
+  const bt = d.querySelector('button'); bt.onclick = () => { bt.disabled = true; bt.textContent = T('جاري التحديث…', 'Updating…'); applyUpdate(ver); };
+  document.body.appendChild(d); document.documentElement.classList.add('ug-lock'); try { bt.focus(); } catch(e){}
+}
 function showUpdPrompt(ver){
   const old = $('updBar'); if (old) old.remove();
+  const b0 = $('updBtn'); if (b0) b0.classList.add('has');
+  if (updTries(ver) < 2){ showUpdGate(ver); return; }
   const d = document.createElement('div'); d.id = 'updBar'; d.setAttribute('role', 'status'); d.innerHTML = '<span>🔄 ' + escapeHTML(tr('A new version is available')) + '</span><button type="button">' + escapeHTML(tr('Update')) + '</button><i title="' + escapeHTML(tr('Later')) + '">✕</i>';
-  d.querySelector('button').onclick = e => { e.target.disabled = true; e.target.textContent = '…'; applyUpdate(); };
+  d.querySelector('button').onclick = e => { e.target.disabled = true; e.target.textContent = '…'; applyUpdate(ver); };
   d.querySelector('i').onclick = () => { UPD_SKIP = ver; d.remove(); };
   document.body.appendChild(d);
 }
+{ const ub = $('updBtn'); if (ub) ub.onclick = async () => { ub.classList.add('spin'); const r = await checkUpdate(true); ub.classList.remove('spin'); const ar = LANG === 'ar'; if (r === false) showToast('✅ ' + (ar ? 'إنت على آخر نسخة' : 'You are on the latest version') + ' (' + String(APP_VER).replace('tracky-', '') + ')'); else if (r === null) showToast(ar ? '⚠️ مش قادر أتأكد من التحديثات، اتأكد إن النت شغال' : '⚠️ Could not check for updates. Check your connection.'); }; }
 setTimeout(() => checkUpdate(true), 3500);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => checkUpdate(), 800); });
 window.addEventListener('online', () => setTimeout(() => checkUpdate(), 800));
