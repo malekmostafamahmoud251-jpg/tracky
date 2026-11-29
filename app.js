@@ -11933,7 +11933,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v118';
+const APP_VER = 'tracky-v119';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -12153,7 +12153,9 @@ function exMuscleHtml(name){
    the RepDB free licence allows in-app use with a credit line (Settings, App version) but not republishing the data as a dataset. Empty = feature off. */
 const REPDB_BASE = 'https://polished-mud-4da3.lokielsyed07.workers.dev';
 const rdbNk = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-function rdbId(name){ if (!RDB.ok) return null; const k = rdbNk(name); return RDB.d.map[k] || RDB.nw[k] || null; }
+const rdbFix = s => String(s || '').toLowerCase().replace(/cuel|curll/g, 'curl').replace(/dumbbel\b|dumbel|dumbell/g, 'dumbbell').replace(/puchdown|pushdwon|pushdon/g, 'pushdown').replace(/\bbaysian\b|\bbayesean\b/g, 'bayesian').replace(/\bpulover\b/g, 'pullover');
+function rdbId(name){ if (!RDB.ok) return null; const k = rdbNk(name), k2 = rdbNk(rdbFix(name)); return RDB.d.map[k] || RDB.nw[k] || RDB.d.map[k2] || RDB.nw[k2] || (RDB.d.ap && (RDB.d.ap[k] || RDB.d.ap[k2])) || null; }
+function rdbIsAp(name){ if (!RDB.ok || !RDB.d.ap) return false; const k = rdbNk(name), k2 = rdbNk(rdbFix(name)); return !(RDB.d.map[k] || RDB.nw[k] || RDB.d.map[k2] || RDB.nw[k2]) && !!(RDB.d.ap[k] || RDB.d.ap[k2]); }
 function rdbImg(id, which){ const e = RDB.d.ex[id]; if (!e) return ''; const im = e.im || [], f = which === 'peak' ? (im.includes('peak') ? 'peak' : im[0]) : (im.includes('start') ? 'start' : im[0]); return f ? `${REPDB_BASE}/img/${id}-${f}.webp` : ''; }
 async function rdbLoad(){
   if (!REPDB_BASE || RDB.ok || RDB.busy) return; RDB.busy = true;
@@ -12179,7 +12181,7 @@ function rdbInfoHtml(name){
   const id = rdbId(name); if (!id) return ''; const e = RDB.d.ex[id]; if (!e) return ''; const ar = LANG === 'ar', T = (a, c) => ar ? a : c, esc = escapeHTML, li = a => a.map(s => '<li>' + esc(s) + '</li>').join('');
   const pics = ['start', 'peak', 'main'].filter(k => (e.im || []).includes(k)).map(k => `<img src="${REPDB_BASE}/img/${id}-${k}.webp" alt="${esc(e.n)}" loading="lazy" onerror="this.remove()">`).join('');
   const mus = (e.pm || []).slice(0, 3).map(m => `<figure><img src="${REPDB_BASE}/mus/${m}.webp" alt="" loading="lazy" onerror="this.parentNode.remove()"><figcaption>${esc(RDB.d.mus[m] || m)}</figcaption></figure>`).join('');
-  return `<div class="rdi">${pics ? `<div class="rdpics">${pics}</div>` : ''}${e.d ? `<p class="rdd">${esc(e.d)}</p>` : ''}${(e.s || []).length ? `<h4>${T('الخطوات', 'Step by step')}</h4><ol>${li(e.s)}</ol>` : ''}${(e.t || []).length ? `<h4>${T('نصايح', 'Tips')}</h4><ul>${li(e.t)}</ul>` : ''}${mus ? `<h4>${T('العضلات الأساسية', 'Main muscles')}</h4><div class="rdmus">${mus}</div>` : ''}${ar && (e.s || []).length ? `<small class="insight2">${T('الشرح بالإنجليزي.', '')}</small>` : ''}</div>`;
+  return `<div class="rdi">${rdbIsAp(name) ? `<small class="insight2">${T('⚠️ الصورة والشرح لتمرين مشابه (تقريبي) مش نفس التمرين بالظبط.', '⚠️ Image & steps are for a similar exercise (approximate).')}</small>` : ''}${pics ? `<div class="rdpics">${pics}</div>` : ''}${e.d ? `<p class="rdd">${esc(e.d)}</p>` : ''}${(e.s || []).length ? `<h4>${T('الخطوات', 'Step by step')}</h4><ol>${li(e.s)}</ol>` : ''}${(e.t || []).length ? `<h4>${T('نصايح', 'Tips')}</h4><ul>${li(e.t)}</ul>` : ''}${mus ? `<h4>${T('العضلات الأساسية', 'Main muscles')}</h4><div class="rdmus">${mus}</div>` : ''}${ar && (e.s || []).length ? `<small class="insight2">${T('الشرح بالإنجليزي.', '')}</small>` : ''}</div>`;
 }
 { const _oi3 = openInfo; openInfo = function(name){ _oi3(name); try { const h = rdbInfoHtml(name); if (h) $('infoBody').insertAdjacentHTML('afterbegin', h); } catch(e){ console.warn(e); } }; }
 document.addEventListener('click', e => { const im = e.target.closest && e.target.closest('img.rdt[data-rdn]'); if (im){ e.preventDefault(); e.stopPropagation(); openInfo(im.dataset.rdn); } }, true);
