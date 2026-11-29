@@ -11981,7 +11981,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v120';
+const APP_VER = 'tracky-v121';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -12205,11 +12205,12 @@ const rdbFix = s => String(s || '').toLowerCase().replace(/cuel|curll/g, 'curl')
 function rdbId(name){ if (!RDB.ok) return null; const k = rdbNk(name), k2 = rdbNk(rdbFix(name)); return RDB.d.map[k] || RDB.nw[k] || RDB.d.map[k2] || RDB.nw[k2] || (RDB.d.ap && (RDB.d.ap[k] || RDB.d.ap[k2])) || null; }
 function rdbIsAp(name){ if (!RDB.ok || !RDB.d.ap) return false; const k = rdbNk(name), k2 = rdbNk(rdbFix(name)); return !(RDB.d.map[k] || RDB.nw[k] || RDB.d.map[k2] || RDB.nw[k2]) && !!(RDB.d.ap[k] || RDB.d.ap[k2]); }
 function rdbImg(id, which){ const e = RDB.d.ex[id]; if (!e) return ''; const im = e.im || [], f = which === 'peak' ? (im.includes('peak') ? 'peak' : im[0]) : (im.includes('start') ? 'start' : im[0]); return f ? `${REPDB_BASE}/img/${id}-${f}.webp` : ''; }
+const RDB_PACK_V = 3;
 async function rdbLoad(){
   if (!REPDB_BASE || RDB.ok || RDB.busy) return; RDB.busy = true;
   try {
-    const url = REPDB_BASE + '/repdb.json'; let d = null, c = null;
-    try { c = await caches.open('tracky-rdb'); const m = await c.match(url); if (m) d = await m.json(); } catch(e){}
+    const url = REPDB_BASE + '/repdb.json?v=' + RDB_PACK_V; let d = null, c = null;   // bump RDB_PACK_V whenever repdb.json changes: the host serves it with a 1-year cache, so a new URL is the only way to get past stale copies
+    try { c = await caches.open('tracky-rdb'); const m = await c.match(url); if (m) d = await m.json(); c.delete(REPDB_BASE + '/repdb.json').catch(() => {}); } catch(e){}
     if (!d){ const r = await fetch(url); if (!r.ok) throw new Error('repdb ' + r.status); try { if (c) await c.put(url, r.clone()); } catch(e){} d = await r.json(); }
     else if (navigator.onLine) fetch(url).then(r => { if (r.ok && c) c.put(url, r); }).catch(() => {});
     RDB.d = d; RDB.nw = {}; RDB.mv = {};
