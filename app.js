@@ -11981,7 +11981,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v121';
+const APP_VER = 'tracky-v122';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -12202,8 +12202,32 @@ function exMuscleHtml(name){
 const REPDB_BASE = 'https://polished-mud-4da3.lokielsyed07.workers.dev';
 const rdbNk = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const rdbFix = s => String(s || '').toLowerCase().replace(/cuel|curll/g, 'curl').replace(/dumbbel\b|dumbel|dumbell/g, 'dumbbell').replace(/puchdown|pushdwon|pushdon/g, 'pushdown').replace(/\bbaysian\b|\bbayesean\b/g, 'bayesian').replace(/\bpulover\b/g, 'pullover');
-function rdbId(name){ if (!RDB.ok) return null; const k = rdbNk(name), k2 = rdbNk(rdbFix(name)); return RDB.d.map[k] || RDB.nw[k] || RDB.d.map[k2] || RDB.nw[k2] || (RDB.d.ap && (RDB.d.ap[k] || RDB.d.ap[k2])) || null; }
-function rdbIsAp(name){ if (!RDB.ok || !RDB.d.ap) return false; const k = rdbNk(name), k2 = rdbNk(rdbFix(name)); return !(RDB.d.map[k] || RDB.nw[k] || RDB.d.map[k2] || RDB.nw[k2]) && !!(RDB.d.ap[k] || RDB.d.ap[k2]); }
+/* ---- v122: forgiving matcher for names typed or dictated by the user (plurals, "push down", typos). Cached per name. ---- */
+const RDBF = {idx:null, voc:null, memo:new Map()};
+const rdbToks = str => { let t = String(str || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(push|pull|chin|sit)\s*ups?\b/g, '$1up').replace(/\bpush\s*down\b/g, 'pushdown').replace(/\bpull\s*down\b/g, 'pulldown').replace(/\bpull\s*over\b/g, 'pullover').replace(/\bpress\s*down\b/g, 'pushdown').replace(/\bdb\b/g, 'dumbbell').replace(/\bbb\b/g, 'barbell');
+  return t.split(/\s+/).filter(Boolean).map(w => w === 'ups' ? 'up' : w.length > 3 && /s$/.test(w) && !/ss$/.test(w) ? w.slice(0, -1) : w).map(w => w === 'tricep' || w === 'triceps' ? 'tricep' : w === 'bicep' || w === 'biceps' ? 'bicep' : w).filter(w => !/^(the|a|an|of|with|and|to)$/.test(w)); };
+const RDB_EQ = new Set(['dumbbell', 'barbell', 'cable', 'machine', 'smith', 'kettlebell', 'band', 'ez', 'landmine', 'trx', 'plate', 'bodyweight']);
+const RDB_TYPO = {tracing:'tricep', tracep:'tricep', tricpe:'tricep', triceb:'tricep', breacher:'preacher', bayesian:'bayesian', pulover:'pullover', lateal:'lateral', latral:'lateral'};
+function rdbLev(a, b){ if (Math.abs(a.length - b.length) > 2) return 9; const d = []; for (let i = 0; i <= a.length; i++){ d[i] = [i]; } for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
+function rdbBuildIdx(){ RDBF.idx = []; RDBF.voc = new Set(); Object.keys(RDB.d.ex).forEach(id => { const t = new Set(rdbToks(RDB.d.ex[id].n).concat(id.split('-').map(w => rdbToks(w)[0]).filter(Boolean))); t.forEach(w => RDBF.voc.add(w)); RDBF.idx.push([id, t]); }); }
+function rdbFuzzy(name){
+  const key = rdbNk(name); if (RDBF.memo.has(key)) return RDBF.memo.get(key); if (!RDBF.idx) rdbBuildIdx();
+  let A = rdbToks(name).map(w => RDB_TYPO[w] || w).map(w => { if (RDBF.voc.has(w) || w.length < 5) return w; let b = w, bd = 3; RDBF.voc.forEach(v => { const dd = rdbLev(w, v); if (dd < bd && dd <= (w.length >= 8 ? 2 : 1)){ bd = dd; b = v; } }); return b; });
+  A = [...new Set(A)]; let best = null;
+  for (const pass of [0, 1]){
+    const Q = pass ? A.filter(w => !RDB_EQ.has(w)) : A; if (!Q.length) continue; const aeq = A.filter(w => RDB_EQ.has(w));
+    for (const [id, B] of RDBF.idx){
+      const inter = Q.filter(w => B.has(w)).length; if (!inter) continue; const cov = inter / Q.length; if (cov < (Q.length > 2 ? .66 : 1)) continue;
+      if (!pass && aeq.length && ![...B].some(w => RDB_EQ.has(w)) ) { /* generic base, fine */ }
+      if (aeq.length && [...B].some(w => RDB_EQ.has(w) && !aeq.includes(w)) && !pass) continue;   // wrong equipment -> only allowed in pass 2
+      const sc = cov * 10 + inter / (new Set([...Q, ...B]).size) - (pass ? 3 : 0); if (!best || sc > best.sc) best = {id, sc, exact:pass === 0 && inter === A.length && B.size === A.length};
+    }
+    if (best) break;
+  }
+  const r = best ? {id:best.id, ap:!best.exact} : null; RDBF.memo.set(key, r); return r;
+}
+function rdbId(name){ if (!RDB.ok) return null; const k = rdbNk(name), k2 = rdbNk(rdbFix(name)), k3 = k.replace(/s$/, ''); const hit = RDB.d.map[k] || RDB.nw[k] || RDB.d.map[k2] || RDB.nw[k2] || RDB.d.map[k3] || RDB.nw[k3] || (RDB.d.ap && (RDB.d.ap[k] || RDB.d.ap[k2] || RDB.d.ap[k3])); if (hit) return hit; try { const f = rdbFuzzy(name); return f ? f.id : null; } catch(e){ return null; } }
+function rdbIsAp(name){ if (!RDB.ok) return false; const k = rdbNk(name), k2 = rdbNk(rdbFix(name)); const k3 = k.replace(/s$/, ''); if (RDB.d.map[k] || RDB.nw[k] || RDB.d.map[k2] || RDB.nw[k2] || RDB.d.map[k3] || RDB.nw[k3]) return false; if (RDB.d.ap && (RDB.d.ap[k] || RDB.d.ap[k2] || RDB.d.ap[k3])) return true; try { const f = rdbFuzzy(name); return !!(f && f.ap); } catch(e){ return false; } }
 function rdbImg(id, which){ const e = RDB.d.ex[id]; if (!e) return ''; const im = e.im || [], f = which === 'peak' ? (im.includes('peak') ? 'peak' : im[0]) : (im.includes('start') ? 'start' : im[0]); return f ? `${REPDB_BASE}/img/${id}-${f}.webp` : ''; }
 const RDB_PACK_V = 3;
 async function rdbLoad(){
