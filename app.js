@@ -4369,6 +4369,14 @@ function logFor(el){
   const day = state.days.find(d => d.id === x.dataset.d), e = day && day.exercises[+x.dataset.i];
   return e ? logData[`${day.id}_${e.name}`] : null;
 }
+/* v125: confetti the moment a set beats your best estimated 1RM for that exercise (needs earlier history; warm-ups and bodyweight-only sets do not count) */
+function livePR(d, s, name){
+  if (!s || s.warm || !(s.weight > 0) || !(s.reps > 0) || !d || !name) return;
+  const sc = t => (+t.weight || 0) > 0 && !t.warm ? e1rm(+t.weight, +t.reps || 0) : 0, mine = (d.sets || []).filter(t => t !== s && t.done).reduce((m, t) => Math.max(m, sc(t)), 0);
+  const prior = sessions.reduce((m, ss) => Math.max(m, ...(ss.exercises || []).filter(x => sameEx(x.name, name)).flatMap(x => (x.sets || []).map(sc)), 0), 0);
+  const now = sc(s); if (!prior || now <= Math.max(prior, mine) + .01) return;
+  confetti(80, .5, .45, 1); buzz([40, 30, 90]); try { chime('ach'); } catch(_){} showToast('🏅 ' + (LANG === 'ar' ? 'رقم قياسي جديد: ' : 'New PR: ') + name);
+}
 $('workoutGrid').addEventListener('change', e => {
   const sn = e.target.closest('[data-sn]');
   if (sn){ (logData.__notes = logData.__notes || {})[sn.dataset.sn] = sn.value; saveDraft(); return; }
@@ -4383,7 +4391,7 @@ $('workoutGrid').addEventListener('change', e => {
   if (f === 'reps'){ const r = parseReps(inp.value); s.reps = r.total; if (r.text) s.repsText = r.text; else delete s.repsText; }
   if ((f === 'weight' || f === 'reps') && !s.warm){ const j = +inp.dataset.s, item = inp.closest('.ex');   // later sets you have not touched follow your change
     d.sets.forEach((q, k) => { if (k <= j || q.done || q.warm || q.drop) return; if (f === 'weight' && q.weight === oldW && s.weight !== oldW){ q.weight = s.weight; const i2 = item && item.querySelector(`input[data-f=weight][data-s="${k}"]`); if (i2) i2.value = toDisp(q.weight); } if (f === 'reps' && !s.repsText && !q.repsText && q.reps === oldR && s.reps !== oldR){ q.reps = s.reps; const i3 = item && item.querySelector(`input[data-f=reps][data-s="${k}"]`); if (i3) i3.value = String(q.reps); } }); }
-  if (f === 'done'){ s.done = inp.checked; inp.closest('.srow').classList.toggle('done', s.done); if (s.done){ if (!workoutTimerStartedAt) startWorkoutTimer(); spark(inp); const ex = inp.closest('.ex'); if (ex && [...ex.querySelectorAll('input[data-f=done]')].every(c => c.checked)){ ex.classList.add('exdone'); buzz([20,40,30]); setTimeout(() => ex.classList.remove('exdone'), 750); } }
+  if (f === 'done'){ s.done = inp.checked; inp.closest('.srow').classList.toggle('done', s.done); if (s.done){ if (!workoutTimerStartedAt) startWorkoutTimer(); spark(inp); try { const x0 = inp.closest('.ex'), dd0 = x0 && state.days.find(q => q.id === x0.dataset.d), e0 = dd0 && dd0.exercises[+x0.dataset.i]; livePR(d, s, e0 && e0.name); } catch(_){} const ex = inp.closest('.ex'); if (ex && [...ex.querySelectorAll('input[data-f=done]')].every(c => c.checked)){ ex.classList.add('exdone'); buzz([20,40,30]); setTimeout(() => ex.classList.remove('exdone'), 750); } }
     if (s.done && !s.warm){ buzz(15); const xx = inp.closest('.ex'), dd = state.days.find(q => q.id === xx.dataset.d), ee = dd && dd.exercises[+xx.dataset.i]; if (!d.ss && settings.restAuto !== false) startRest((ee && ee.rest) || settings.rest || 90); } }
   if (f === 'done') DRAFT_NOTE = 0; { const bar = $('draftBar'); if (bar && f === 'done') bar.remove(); } updCmp(inp.closest('.ex')); saveDraft();
   updateStats();
@@ -4689,7 +4697,7 @@ function checkProgress(){
     if (ok){ progress.unlockedSkills[sk.id] = true; fresh.push(sk.id); if (!silent) queueAch(sk); } });
   try { boardCheck(silent); gamesTick(silent); } catch(e){}
   progress.achInit = true;
-  goals.forEach(g => { if (!g.completedAt && goalDone(g)){ g.completedAt = todayKey(); showToast(`🏆 Goal reached: ${g.exercise}!`); } });
+  goals.forEach(g => { if (!g.completedAt && goalDone(g)){ g.completedAt = todayKey(); showToast(`🏆 Goal reached: ${g.exercise}!`); try { confetti(160, .5, .3, 1.2); } catch(_){} } });
   levelCheck();
   save(); return fresh;
 }
@@ -6327,7 +6335,7 @@ function addSteps(n){ const k = todayKey(); if (STEP.day && STEP.day !== k) setT
   if (!STEP.sv) STEP.sv = setTimeout(() => { STEP.sv = 0; save(); }, 8000);
   if (!STEP.ui) STEP.ui = setTimeout(() => { STEP.ui = 0; stepLive(); }, 400);
   if (!STEP.nq) STEP.nq = setTimeout(() => { STEP.nq = 0; stepNotify(); }, 6000); }
-function stepLive(){ const k = todayKey(), a = $('stepN'); if (!a) return; try { const c = $('stepCoach'); if (c && !c.contains(document.activeElement)) { const h = stepCoachHtml(); if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; } } } catch(_){} const T = dayTotals(k); a.textContent = T.steps.toLocaleString(); $('stepK').textContent = T.kcal; $('stepG').textContent = T.gym; $('stepT').textContent = T.total; if ($('stepO')) $('stepO').textContent = T.other; $('stepKm').textContent = T.km.toFixed(2); if ($('stepV')) $('stepV').textContent = T.v.toFixed(1); if ($('stepPL')) $('stepPL').textContent = paceLabel(T.v, T.share); if ($('stepWT')) $('stepWT').textContent = Math.round(T.sec / 60); if ($('stepAP')) $('stepAP').textContent = paceMin(T.v); { const g = stepGoal(), br = $('stepBar'); if (br && br.tagName.toLowerCase() === 'circle') br.style.strokeDashoffset = (2 * Math.PI * 54 * (1 - Math.min(1, g > 0 ? T.steps / g : 0))).toFixed(2); else if (br) br.style.width = Math.min(100, T.steps / g * 100) + '%'; const lf = $('stepLeft'); if (lf){ const ar = LANG === 'ar'; lf.innerHTML = T.steps >= g ? (ar ? '✅ حققت هدفك النهارده' : '✅ Goal reached today') : (ar ? 'باقي <b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> خطوة للهدف' : '<b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> steps to go'); } } }
+function stepLive(){ const k = todayKey(), a = $('stepN'); if (!a) return; try { const c = $('stepCoach'); if (c && !c.contains(document.activeElement)) { const h = stepCoachHtml(); if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; } } } catch(_){} const T = dayTotals(k); try { const g = stepGoal(); if (T.steps >= g && g > 0 && progress.stepFx !== k){ if (progress.stepFx !== undefined || T.steps - g < 400){ confetti(120, .5, .3, 1.1); buzz([60, 40, 120]); showToast('🎉 ' + (LANG === 'ar' ? 'حققت هدف الخطوات!' : 'Step goal reached!')); } progress.stepFx = k; save(); } } catch(_){} a.textContent = T.steps.toLocaleString(); $('stepK').textContent = T.kcal; $('stepG').textContent = T.gym; $('stepT').textContent = T.total; if ($('stepO')) $('stepO').textContent = T.other; $('stepKm').textContent = T.km.toFixed(2); if ($('stepV')) $('stepV').textContent = T.v.toFixed(1); if ($('stepPL')) $('stepPL').textContent = paceLabel(T.v, T.share); if ($('stepWT')) $('stepWT').textContent = Math.round(T.sec / 60); if ($('stepAP')) $('stepAP').textContent = paceMin(T.v); { const g = stepGoal(), br = $('stepBar'); if (br && br.tagName.toLowerCase() === 'circle') br.style.strokeDashoffset = (2 * Math.PI * 54 * (1 - Math.min(1, g > 0 ? T.steps / g : 0))).toFixed(2); else if (br) br.style.width = Math.min(100, T.steps / g * 100) + '%'; const lf = $('stepLeft'); if (lf){ const ar = LANG === 'ar'; lf.innerHTML = T.steps >= g ? (ar ? '✅ حققت هدفك النهارده' : '✅ Goal reached today') : (ar ? 'باقي <b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> خطوة للهدف' : '<b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> steps to go'); } } }
 function stepMotion(e){
   const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
   const t = e.timeStamp || performance.now(), m = Math.hypot(a.x, a.y, a.z);
@@ -11995,7 +12003,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v124';
+const APP_VER = 'tracky-v125';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
