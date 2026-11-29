@@ -6236,7 +6236,40 @@ const strideRatio = c => c <= 100 ? .35 + .0006 * Math.max(0, c) : c <= 140 ? .4
 const stepLenAt = c => { const b = c < 85 ? 0 : c < 110 ? 1 : c < 135 ? 2 : 3, cal = +((progress.stepCal || [])[b]) || 0; return cal > .3 && cal < 1.4 ? cal : heightM() * strideRatio(c); };   // step length: measured with GPS when available, else height x cadence model
 /* Energy cost: the ACSM equations used by pro fitness apps. VO2 (ml/kg/min) from speed; walking and running have different curves, blended between 6.4 and 8 km/h. Returns gross MET (resting = 1), callers subtract 1 for net active kcal. */
 function metAt(v){ const S = Math.max(0, v) * 1000 / 60, walk = .1 * S, run = .2 * S, w = v <= 6.4 ? 0 : v >= 8 ? 1 : (v - 6.4) / 1.6; return 1 + (walk + (run - walk) * w) / 3.5; }
-function paceCalc(steps, secs, kg){ if (!(steps > 0) || !(secs > 0)) return {kcal:0, km:0, h:0, v:0}; const c = steps / secs * 60, L = stepLenAt(c), km = steps * L / 1000, h = secs / 3600, v = km / h; return {kcal:(metAt(v) - 1) * kg * h, km, h, v}; }   // net kcal: resting energy is already in the daily budget
+/* v120: "1 MET" is not the same for everyone. Standard tables assume 1 kcal/kg/h; your own resting rate (Mifflin-St Jeor from weight, height, age, sex) is used when known, kept within -15%..+10% so a typo can't skew it. */
+function rmrK(){ try { const b = body(); if (b.kg > 30 && b.cm > 120 && b.age > 10 && b.sex){ const r = (10 * b.kg + 6.25 * b.cm - 5 * b.age + (b.sex === 'male' ? 5 : -161)) / (24 * b.kg); return Math.max(.85, Math.min(1.1, r)); } } catch(_){} return 1; }
+function paceCalc(steps, secs, kg){ if (!(steps > 0) || !(secs > 0)) return {kcal:0, km:0, h:0, v:0}; const c = steps / secs * 60, L = stepLenAt(c), km = steps * L / 1000, h = secs / 3600, v = km / h; return {kcal:(metAt(v) - 1) * kg * h * rmrK(), km, h, v}; }   // net kcal: resting energy is already in the daily budget
+
+/* ---- v120: step coaching (ideas from the open-source Tally app, MIT): pace projection, quiet goal suggestion, streak that survives a rest day ---- */
+function stepProject(n, goal){   // awake window 07:00-23:00 (a midnight-to-midnight pace would punish sleep); null when too early to say
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60; if (h < 9.5 || n < 300 || h >= 23) return null;
+  const perH = n / (h - 7), left = 23 - h, proj = Math.round(n + perH * left);
+  if (n >= goal) return {proj, done:1};
+  if (perH * left >= goal - n){ const t = new Date(d.getTime() + (goal - n) / perH * 3600000); return {proj, eta:t.getHours() * 60 + t.getMinutes()}; }
+  return {proj, need:Math.ceil((goal - n - perH * left) / 110)};   // extra walking minutes at a normal 110 steps/min
+}
+function stepGoalNudge(){   // median of the last 7 finished days (one long hike can't drag it), rounded to 500; silent when data is thin or the goal is already within 10%
+  const k = todayKey(), last = [...Array(7)].map((_, i) => pdDay(shiftDays(k, -1 - i))).filter(v => v > 0); if (last.length < 4) return null;
+  const sv = last.slice().sort((a, b) => a - b), m = sv.length % 2 ? sv[(sv.length - 1) / 2] : (sv[sv.length / 2 - 1] + sv[sv.length / 2]) / 2, g = stepGoal(), sg = Math.max(1000, Math.min(50000, Math.round(m / 500) * 500));
+  if (Math.abs(sg - g) <= g * .1) return null; if ((progress.goalSkip || '') > shiftDays(k, -7)) return null; return {sg, avg:Math.round(m / 100) * 100};
+}
+function stepStreak(){   // days that met the goal, connected through marked rest days -> {days, rest}
+  const k = todayKey(), R = progress.stepRest || {}, g = stepGoal(); let c = pdDay(k) >= g ? k : shiftDays(k, -1), run = 0, rest = 0;
+  for (let i = 0; i < 400; i++){ if (pdDay(c) >= g) run++; else if (R[c]){ run++; rest++; } else break; c = shiftDays(c, -1); }
+  return {days:run, rest, brk:c};
+}
+function stepRestOffer(){   // the day that broke the streak, if it is recent and no other rest day is within 6 days
+  const k = todayKey(), st = stepStreak(), c = st.brk, R = progress.stepRest || {}; if (!(c < k) || c < shiftDays(k, -3) || pdDay(c) >= stepGoal()) return null;
+  for (let i = -6; i <= 6; i++) if (R[shiftDays(c, i)]) return null; if (pdDay(shiftDays(c, -1)) < stepGoal() && !R[shiftDays(c, -1)]) return null; return c;
+}
+const BATT = () => { const ar = LANG === 'ar', T = (a, c) => ar ? a : c; return [
+  ['Huawei / Honor', T('الإعدادات ← البطارية ← تشغيل التطبيق (Launch) ← Tracky ← إدارة يدوية ← فعّل التشغيل التلقائي + التشغيل الثانوي + العمل في الخلفية. وكمان: آخر التطبيقات ← اسحب Tracky لتحت لتقفله (قفل).', 'Settings → Battery → App launch → Tracky → Manage manually → turn on Auto-launch, Secondary launch and Run in background. Also lock Tracky in Recent apps (pull the card down).')],
+  ['Xiaomi / Redmi / POCO', T('الإعدادات ← التطبيقات ← إدارة التطبيقات ← Tracky ← توفير البطارية ← بدون قيود، وفعّل "التشغيل التلقائي". وقفّل التطبيق في آخر التطبيقات.', 'Settings → Apps → Manage apps → Tracky → Battery saver → No restrictions, and turn on Autostart. Lock the app in Recent apps.')],
+  ['Samsung', T('الإعدادات ← البطارية ← حدود الاستخدام في الخلفية ← احذف Tracky من "التطبيقات النائمة"، وضيفه في "تطبيقات لا تنام أبداً".', 'Settings → Battery → Background usage limits → remove Tracky from Sleeping apps and add it to Never sleeping apps.')],
+  ['Oppo / Realme / Vivo', T('الإعدادات ← البطارية ← Tracky ← السماح بالنشاط في الخلفية، وفعّل "التشغيل التلقائي" من إدارة التطبيقات.', 'Settings → Battery → Tracky → Allow background activity, and enable Auto-start in App management.')],
+  [T('باقي الأجهزة', 'Other phones'), T('الإعدادات ← التطبيقات ← Tracky ← البطارية ← غير مقيّد (Unrestricted). وتأكد من إذن "النشاط البدني".', 'Settings → Apps → Tracky → Battery → Unrestricted. Make sure the Physical activity permission is on.')]]; };
+function showBattGuide(){ const ar = LANG === 'ar', T = (a, c) => ar ? a : c; $('infoTitle').textContent = T('لو الخطوات بتقف والشاشة مقفولة', 'If steps stop when the screen is off'); $('infoMuscle').textContent = T('الموبايل هو اللي بيقفل التطبيق عشان يوفر بطارية. اختار نوع موبايلك:', 'Your phone closes apps to save battery. Pick your phone:');
+  $('infoBody').innerHTML = BATT().map(x => `<details style="margin:6px 0"><summary style="font-weight:800;cursor:pointer">${escapeHTML(x[0])}</summary><p style="margin:6px 0;line-height:1.7">${escapeHTML(x[1])}</p></details>`).join(''); $('modalInfo').classList.add('active'); }
 function stepBands(k){
   const a = [0, 0, 0, 0, 0, 0, 0, 0], add = arr => { if (Array.isArray(arr)) arr.forEach((x, i) => { if (i < 8) a[i] += +x || 0; }); };
   add((progress.stepsPace || {})[k]); add((progress.stepsPaceW || {})[k]);
@@ -6294,7 +6327,7 @@ function addSteps(n){ const k = todayKey(); if (STEP.day && STEP.day !== k) setT
   if (!STEP.sv) STEP.sv = setTimeout(() => { STEP.sv = 0; save(); }, 8000);
   if (!STEP.ui) STEP.ui = setTimeout(() => { STEP.ui = 0; stepLive(); }, 400);
   if (!STEP.nq) STEP.nq = setTimeout(() => { STEP.nq = 0; stepNotify(); }, 6000); }
-function stepLive(){ const k = todayKey(), a = $('stepN'); if (!a) return; const T = dayTotals(k); a.textContent = T.steps.toLocaleString(); $('stepK').textContent = T.kcal; $('stepG').textContent = T.gym; $('stepT').textContent = T.total; if ($('stepO')) $('stepO').textContent = T.other; $('stepKm').textContent = T.km.toFixed(2); if ($('stepV')) $('stepV').textContent = T.v.toFixed(1); if ($('stepPL')) $('stepPL').textContent = paceLabel(T.v, T.share); if ($('stepWT')) $('stepWT').textContent = Math.round(T.sec / 60); if ($('stepAP')) $('stepAP').textContent = paceMin(T.v); { const g = stepGoal(), br = $('stepBar'); if (br && br.tagName.toLowerCase() === 'circle') br.style.strokeDashoffset = (2 * Math.PI * 54 * (1 - Math.min(1, g > 0 ? T.steps / g : 0))).toFixed(2); else if (br) br.style.width = Math.min(100, T.steps / g * 100) + '%'; const lf = $('stepLeft'); if (lf){ const ar = LANG === 'ar'; lf.innerHTML = T.steps >= g ? (ar ? '✅ حققت هدفك النهارده' : '✅ Goal reached today') : (ar ? 'باقي <b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> خطوة للهدف' : '<b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> steps to go'); } } }
+function stepLive(){ const k = todayKey(), a = $('stepN'); if (!a) return; try { const c = $('stepCoach'); if (c && !c.contains(document.activeElement)) { const h = stepCoachHtml(); if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; } } } catch(_){} const T = dayTotals(k); a.textContent = T.steps.toLocaleString(); $('stepK').textContent = T.kcal; $('stepG').textContent = T.gym; $('stepT').textContent = T.total; if ($('stepO')) $('stepO').textContent = T.other; $('stepKm').textContent = T.km.toFixed(2); if ($('stepV')) $('stepV').textContent = T.v.toFixed(1); if ($('stepPL')) $('stepPL').textContent = paceLabel(T.v, T.share); if ($('stepWT')) $('stepWT').textContent = Math.round(T.sec / 60); if ($('stepAP')) $('stepAP').textContent = paceMin(T.v); { const g = stepGoal(), br = $('stepBar'); if (br && br.tagName.toLowerCase() === 'circle') br.style.strokeDashoffset = (2 * Math.PI * 54 * (1 - Math.min(1, g > 0 ? T.steps / g : 0))).toFixed(2); else if (br) br.style.width = Math.min(100, T.steps / g * 100) + '%'; const lf = $('stepLeft'); if (lf){ const ar = LANG === 'ar'; lf.innerHTML = T.steps >= g ? (ar ? '✅ حققت هدفك النهارده' : '✅ Goal reached today') : (ar ? 'باقي <b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> خطوة للهدف' : '<b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> steps to go'); } } }
 function stepMotion(e){
   const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
   const t = e.timeStamp || performance.now(), m = Math.hypot(a.x, a.y, a.z);
@@ -6311,6 +6344,16 @@ async function stepStart(){
   try { STEP.wl = await navigator.wakeLock.request('screen'); } catch(e){} renderSteps(); stepNotify();
 }
 function stepStop(){ window.removeEventListener('devicemotion', stepMotion); STEP.on = false; try { STEP.wl && STEP.wl.release(); } catch(e){} STEP.wl = null; clearTimeout(STEP.sv); STEP.sv = 0; save(); renderSteps(); stepNotifyClose(); }
+
+function stepCoachHtml(){
+  const A = LANG === 'ar', T = (a, c) => A ? a : c, k = todayKey(), n = pdDay(k), g = stepGoal(), out = [], pr = stepProject(n, g), st = stepStreak(), tm = m => { const d = new Date(); d.setHours(0, m, 0, 0); return d.toLocaleTimeString(typeof LOCALE === 'function' ? LOCALE() : undefined, {hour:'numeric', minute:'2-digit'}); };
+  if (pr) out.push(`<div class="stx-c1">⏱ ${pr.done ? T('بالمعدل ده هتقفل اليوم على ~', 'At this pace you will finish near ') + '<b>' + pr.proj.toLocaleString() + '</b>' : pr.eta != null ? T('بالمعدل ده هتوصل لهدفك الساعة ', 'At this pace you hit your goal around ') + '<b>' + tm(pr.eta) + '</b>' : T('بالمعدل ده هتقفل على ~', 'At this pace ~') + '<b>' + pr.proj.toLocaleString() + '</b> · ' + T('محتاج مشية ~', 'a ~') + '<b>' + pr.need + '</b> ' + T('دقيقة زيادة للهدف', 'min walk gets you there')}</div>`);
+  if (st.days > 0) out.push(`<div class="stx-c1">🔥 ${T('سلسلة الهدف', 'Goal streak')}: <b>${st.days}</b> ${T('يوم', st.days === 1 ? 'day' : 'days')}${st.rest ? ' · ' + st.rest + ' ' + T('راحة', 'rest') : ''}</div>`);
+  const ro = stepRestOffer(); if (ro) out.push(`<div class="stx-c1">🛌 <button type="button" data-tone="none" data-st="rest" data-d="${ro}">${T('اعتبر ' + ro.slice(5) + ' يوم راحة وكمّل السلسلة', 'Count ' + ro.slice(5) + ' as a rest day and keep the streak')}</button></div>`);
+  const gn = stepGoalNudge(); if (gn) out.push(`<div class="stx-c1">🎯 ${T('متوسطك الفعلي', 'You usually walk')} <b>${gn.avg.toLocaleString()}</b> · <button type="button" data-tone="none" data-st="goalset" data-v="${gn.sg}">${T('خلّي الهدف ', 'Set goal to ')}${gn.sg.toLocaleString()}</button> <button type="button" data-tone="none" data-st="goalskip">${T('لاحقًا', 'Later')}</button></div>`);
+  out.push(`<div class="stx-c1"><button type="button" data-tone="none" data-st="batt">🔋 ${T('الخطوات بتقف لما الشاشة تتقفل؟', 'Steps stop when the screen is off?')}</button></div>`);
+  return out.join('');
+}
 function renderSteps(){
   const b = $('stepBox'); if (!b) return; const k = todayKey(), n = pdDay(k), goal = stepGoal(), T = dayTotals(k), PS = T, d7 = [...Array(7)].map((_, i) => { const d = shiftDays(k, i - 6); return [d.slice(8), pdDay(d)]; }), mx = Math.max(goal, ...d7.map(x => x[1]));
   const A = LANG === 'ar', T2 = (a, c) => A ? a : c, pct = goal > 0 ? Math.min(1, n / goal) : 0, C = 2 * Math.PI * 54, loc = typeof LOCALE === 'function' ? LOCALE() : undefined, nat = NATIVE.ok && NATIVE.st && NATIVE.st.granted;
@@ -6329,6 +6372,7 @@ function renderSteps(){
       </div>
     </div>
     <div class="stx-left" id="stepLeft">${n >= goal ? T2('✅ حققت هدفك النهارده', '✅ Goal reached today') : T2('باقي', '') + ' <b>' + Math.max(0, goal - n).toLocaleString() + '</b> ' + T2('خطوة للهدف', 'steps to go')}</div>
+    <div class="stx-coach" id="stepCoach">${stepCoachHtml()}</div>
     <div id="walkBox"></div>
     <details class="stx-more"${window.STXO ? ' open' : ''} ontoggle="window.STXO=this.open"><summary>${T2('التفاصيل', 'Details')}</summary>
       <div class="stx-rows">
@@ -6585,6 +6629,10 @@ document.addEventListener('click', e => { const t = e.target.closest('[data-st]'
   else if (a === 'native') nativeEnable();
   else if (a === 'add'){ const v = parseInt(prompt('Steps to add today'), 10); if (v > 0 && v < 100000){ addSteps(v, true); save(); renderSteps(); } }
   else if (a === 'notif') stepNotifToggle();
+  else if (a === 'batt') showBattGuide();
+  else if (a === 'rest'){ progress.stepRest = progress.stepRest || {}; progress.stepRest[t.dataset.d] = true; save(); renderSteps(); }
+  else if (a === 'goalset'){ progress.stepGoal = +t.dataset.v; save(); renderSteps(); try { showToast('🎯 ' + (+t.dataset.v).toLocaleString()); } catch(_){} }
+  else if (a === 'goalskip'){ progress.goalSkip = todayKey(); save(); renderSteps(); }
   else if (a === 'walk') walkBtn(); else if (a === 'walkpause') walkPause();
   else if (a === 'kg'){ const v = parseFloat(String(prompt(LANG === 'ar' ? 'وزنك بالكيلو (بيتحسب عليه حرق السعرات)' : 'Your body weight in kg (calories burned are based on it)', (+userKg()).toFixed(1)) || '').replace(',', '.')); if (v >= 25 && v <= 300){ addBodyEntry(v); save(); try { renderAllViews(); } catch(_){} renderSteps(); trackerSync(true); } else if (v) showToast('⚠️ ' + (LANG === 'ar' ? 'اكتب وزن من 25 لـ 300 كجم' : 'Enter a weight from 25 to 300 kg')); }
   else if (a === 'goal'){ const v = parseInt(prompt('Daily step goal', stepGoal()), 10); if (v >= 1000 && v <= 100000){ progress.stepGoal = v; save(); renderSteps(); } } });
@@ -9220,7 +9268,7 @@ function kcalBreakdown(s){
 }
 function sessionKcal(s){   // v102: NET energy above resting (same basis as walking), so walking + workout + other add up with no overlap and nothing is counted on top of the daily resting budget
   const kg = +userKg() || 70;
-  if (s.cardio) return Math.max(0, (cardioMET(s.cardio) - 1) * kg * ((+s.cardio.min || 0) / 60));
+  if (s.cardio) return Math.max(0, (cardioMET(s.cardio) - 1) * kg * ((+s.cardio.min || 0) / 60) * rmrK());
   return kcalBreakdown(s).net;
 }
 
@@ -11933,7 +11981,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v119';
+const APP_VER = 'tracky-v120';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
