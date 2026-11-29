@@ -6448,7 +6448,7 @@ function walkSessions(k){   // v102: GPS walk history, newest first, grouped by 
   const kind = x => x.type === 'veh' ? (ar ? '🚗 مواصلات' : '🚗 Vehicle') : x.type === 'run' ? (ar ? '🏃 جري' : '🏃 Running') : x.type === 'walk' ? (ar ? '🚶 مشي' : '🚶 Walking') : (ar ? '🧍 ثبات' : '🧍 Still');
   const row = x => { const when = x.t0 ? new Date(x.t0).toLocaleTimeString(loc, {hour:'2-digit', minute:'2-digit'}) : '', note = x.bad ? (ar ? '⚠️ بيانات غير منطقية: محفوظة لكن مش داخلة في الإجماليات' : '⚠️ Implausible data: kept, but not in the totals') : x.type === 'veh' ? (ar ? 'مواصلات: مش بتتحسب مشي' : 'Vehicle trip: not counted as walking') : x.type === 'still' ? (ar ? 'ثبات: مش بيتحسب مشي' : 'Standing: not counted as walking') : x.split ? (ar ? 'مشية عدّت منتصف الليل: متقسّمة على اليومين' : 'Crossed midnight: split between the two days') : '';
     return `<details class="wrow"><summary>${kind(x)} <bdi>${x.km.toFixed(2)} km</bdi> <i><bdi>${fmtDur(x.min * 60)}</bdi> · <bdi>🔥 ${x.kcal}</bdi>${when ? ' · <bdi>' + when + '</bdi>' : ''}</i></summary>
-      <div class="wdet"><span>${ar ? 'وقت الحركة' : 'Moving time'}<br><b>${fmtDur(x.min * 60)}</b></span><span>${ar ? 'وقت الجلسة' : 'Session time'}<br><b>${x.dur ? fmtDur(x.dur) : '—'}</b></span><span>${ar ? 'متوسط السرعة' : 'Avg speed'}<br><b>${x.v.toFixed(1)} km/h</b></span><span>${ar ? 'الإيقاع' : 'Pace'}<br><b>${paceMin(x.v)} /km</b></span><span>${ar ? 'الخطوات' : 'Steps'}<br><b>${(x.steps || 0).toLocaleString()}</b></span><span>${ar ? 'سعرات (تقديرية)' : 'Calories (est.)'}<br><b>${x.kcal} kcal</b></span>${note ? '<em>' + note + '</em>' : ''}</div></details>`; };
+      <div class="wdet"><span>${ar ? 'وقت الحركة' : 'Moving time'}<br><b>${fmtDur(x.min * 60)}</b></span><span>${ar ? 'وقت الجلسة' : 'Session time'}<br><b>${x.dur ? fmtDur(x.dur) : '—'}</b></span><span>${ar ? 'متوسط السرعة' : 'Avg speed'}<br><b>${x.v.toFixed(1)} km/h</b></span><span>${ar ? 'الإيقاع' : 'Pace'}<br><b>${paceMin(x.v)} /km</b></span><span>${ar ? 'الخطوات' : 'Steps'}<br><b>${(x.steps || 0).toLocaleString()}</b></span><span>${ar ? 'سعرات (تقديرية)' : 'Calories (est.)'}<br><b>${x.kcal} kcal</b></span>${note ? '<em>' + note + '</em>' : ''}</div>${x.route ? (walkTileMap(x.route, 190) || walkMap(wRouteArr(x.route), 120)) : ''}</details>`; };
   return `<div class="whist"><b>${ar ? '🛰️ سجل المشي' : '🛰️ Walk history'}</b>${days.map(d => { const L = rec.filter(x => x.date === d), km = L.filter(x => !x.bad && x.type !== 'veh' && x.type !== 'still').reduce((t, x) => t + x.km, 0); return `<h5><span>${lab(d)}</span><span><bdi>${km.toFixed(2)} km</bdi></span></h5>${L.map(row).join('')}`; }).join('')}${all.length > 20 ? `<small>${ar ? 'آخر 20 جلسة معروضة، والباقي محفوظ.' : 'Showing the last 20 sessions; older ones are kept.'}</small>` : ''}</div>`;
 }
 function walkCad(){
@@ -6474,6 +6474,20 @@ function walkFix(pos){
   WALK.km = Math.max(0, WALK.km - Math.min(WALK.eKm || 0, WALK.km)); WALK.mov = Math.max(0, WALK.mov - Math.min(WALK.eMov || 0, WALK.mov)); WALK.kcal = Math.max(0, WALK.kcal - Math.min(WALK.eKc || 0, WALK.kcal)); rE();   // v111: this GPS segment replaces the step-sensor estimate of the same period, so it is counted once
   WALK.km += d / 1000; WALK.mov += dt; WALK.kcal += (metAt(v * 3.6) - 1) * userKg() * dt / 3600; WALK.last = cur;
 }
+/* ---- v123: real-map route (OpenStreetMap tiles, no library). Routes are stored compactly (<=120 points) for the latest walks. ---- */
+const wRouteStr = pts => { if (!pts || pts.length < 2) return ''; const n = pts.length, m = Math.min(n, 120), o = []; for (let i = 0; i < m; i++){ const q = pts[Math.round(i * (n - 1) / (m - 1))]; o.push((+q[0]).toFixed(5) + ',' + (+q[1]).toFixed(5)); } return o.join(';'); };
+const wRouteArr = r => typeof r === 'string' ? r.split(';').filter(Boolean).map(q => q.split(',').map(Number)).filter(q => q.length === 2 && isFinite(q[0]) && isFinite(q[1])) : (Array.isArray(r) ? r : []);
+function walkTileMap(pts, H){
+  pts = wRouteArr(pts); if (pts.length < 2 || navigator.onLine === false) return ''; const W = 320, pad = 24; H = H || 190;
+  const mx = (lo, z) => (lo + 180) / 360 * 256 * 2 ** z, my = (la, z) => { const r = Math.max(-85, Math.min(85, la)) * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * 2 ** z; };
+  const la = pts.map(q => q[0]), lo = pts.map(q => q[1]); let z = 17;
+  for (; z > 2; z--){ const w = mx(Math.max(...lo), z) - mx(Math.min(...lo), z), h = Math.abs(my(Math.min(...la), z) - my(Math.max(...la), z)); if (w <= W - pad * 2 && h <= H - pad * 2) break; }
+  const cx = (mx(Math.max(...lo), z) + mx(Math.min(...lo), z)) / 2, cy = (my(Math.min(...la), z) + my(Math.max(...la), z)) / 2, ox = cx - W / 2, oy = cy - H / 2, n = 2 ** z, tiles = [];
+  for (let ty = Math.floor(oy / 256); ty <= Math.floor((oy + H - 1) / 256); ty++) for (let tx = Math.floor(ox / 256); tx <= Math.floor((ox + W - 1) / 256); tx++){ if (ty < 0 || ty >= n) continue; const xx = ((tx % n) + n) % n;
+    tiles.push(`<img loading="lazy" decoding="async" alt="" src="https://tile.openstreetmap.org/${z}/${xx}/${ty}.png" onerror="this.remove()" style="left:${((tx * 256 - ox) / W * 100).toFixed(3)}%;top:${((ty * 256 - oy) / H * 100).toFixed(3)}%;width:${(256 / W * 100).toFixed(3)}%;height:${(256 / H * 100).toFixed(3)}%">`); }
+  const X = q => (mx(q[1], z) - ox).toFixed(1), Y = q => (my(q[0], z) - oy).toFixed(1), d = pts.map((q, i) => (i ? 'L' : 'M') + X(q) + ',' + Y(q)).join(' '), a = pts[0], b = pts[pts.length - 1];
+  return `<div class="wtm" style="aspect-ratio:${W}/${H}">${tiles.join('')}<svg class="wtms" viewBox="0 0 ${W} ${H}"><path d="${d}" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#f97316" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${X(a)}" cy="${Y(a)}" r="5.5" fill="#22c55e" stroke="#fff" stroke-width="2"/><circle cx="${X(b)}" cy="${Y(b)}" r="6.5" fill="#7c5cff" stroke="#fff" stroke-width="2.5"/></svg><small class="wtma">© OpenStreetMap</small></div>`;
+}
 function walkMap(pts, h){   // tiny route map: pts = [[lat,lon],...]
   if (!pts || pts.length < 2) return `<div class="wmap" style="height:${h}px"><span>🛰️</span></div>`;
   const la = pts.map(p => p[0]), lo = pts.map(p => p[1]), k = Math.cos(la[0] * Math.PI / 180), W = 320, H = h, pad = 14;
@@ -6490,7 +6504,7 @@ function walkUI(){
   if (!WALK.on && !WALK.sum){ box.innerHTML = ''; return; }
   const cell = (ic, v, u, l) => `<div class="wk"><span>${ic}</span><b>${v}</b><small>${u}</small><em>${l}</em></div>`;
   if (!WALK.on && WALK.sum){ const s = WALK.sum, pace = s.v > .8 ? paceMin(s.v) : '—';
-    box.innerHTML = `<div class="walkp wcard"><div class="wh"><b>✅ ${T2('ملخص المشية', 'Walk summary')}</b><span class="wbadge ok">${T2('انتهت', 'Finished')}</span></div><small>${s.t0 ? new Date(s.t0).toLocaleString(typeof LOCALE === 'function' ? LOCALE() : undefined, {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : ''}</small>${walkMap(s.route, 120)}
+    box.innerHTML = `<div class="walkp wcard"><div class="wh"><b>✅ ${T2('ملخص المشية', 'Walk summary')}</b><span class="wbadge ok">${T2('انتهت', 'Finished')}</span></div><small>${s.t0 ? new Date(s.t0).toLocaleString(typeof LOCALE === 'function' ? LOCALE() : undefined, {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) : ''}</small>${walkTileMap(s.route, 180) || walkMap(s.route, 120)}
       <div class="wbig"><b>${s.km.toFixed(2)}</b> km</div>
       <div class="wgrid">${cell('⏱', fmtDur(s.min * 60), '', T2('وقت الحركة', 'Moving time'))}${cell('🕒', s.dur ? fmtDur(s.dur) : '—', '', T2('وقت الجلسة', 'Session time'))}${cell('⚡', s.v.toFixed(1), 'km/h', T2('متوسط السرعة', 'Avg speed'))}${cell('🏁', pace, 'min/km', T2('الإيقاع', 'Pace'))}${cell('🔥', Math.round(s.kcal), 'kcal', T2('سعرات الجلسة', 'Session kcal'))}${cell('👣', s.steps, '', T2('خطوات الجلسة', 'Session steps'))}${s.cal ? cell('📏', s.cal.toFixed(2), 'm', T2('طول خطوتك', 'Your stride')) : ''}</div>
       <small>${T2('السعرات تقديرية حسب وزنك وسرعتك. الجلسة جزء من خطوات اليوم ومش بتتحسب مرتين.', 'Calories are estimates from your weight and speed. This walk is part of today\'s steps and is not counted twice.')}</small></div>`; return; }
@@ -6573,8 +6587,8 @@ function walkFinish(r){
   if (km >= .05){ progress.walks = progress.walks || [];   // a walk over midnight is split between the two days by time
     const days = []; for (let d = dayOfMs(t0), n = 0; d <= dayOfMs(now) && n < 4; d = shiftDays(d, 1), n++){ const fr = walkFrac(t0, now, d); if (fr > .001) days.push([d, fr]); }
     (days.length ? days : [[dayOfMs(t0), 1]]).forEach(([d, fr], i) => { const id = i ? sid + '-' + i : sid; if (progress.walks.some(w => w.id === id)) return;
-      progress.walks.push(walkNorm({id, date:d, t0, t:now, km:+(km * fr).toFixed(3), min:+(min * fr).toFixed(1), dur:Math.round(dur * fr), v:+v.toFixed(2), kcal:Math.round((r.kcal || 0) * fr), steps:Math.round(steps * fr), type, split:days.length > 1 ? 1 : 0})); });
-    if (progress.walks.length > 1000) progress.walks = progress.walks.slice(-1000); }   // history is kept (old versions cut it at 60)
+      progress.walks.push(walkNorm({id, date:d, t0, t:now, km:+(km * fr).toFixed(3), min:+(min * fr).toFixed(1), dur:Math.round(dur * fr), v:+v.toFixed(2), kcal:Math.round((r.kcal || 0) * fr), steps:Math.round(steps * fr), type, split:days.length > 1 ? 1 : 0, route:i ? '' : wRouteStr(walkRoute())})); });
+    if (progress.walks.length > 1000) progress.walks = progress.walks.slice(-1000); progress.walks.slice(0, -60).forEach(w => { if (w && w.route) delete w.route; }); }   // history is kept (old versions cut it at 60)
   save(); if (NATIVE.ok) stepNativeSync(); renderSteps(); try { trackerSync(true); } catch(e){} showToast('✅ ' + (LANG === 'ar' ? `المشية: ${km.toFixed(2)} كم بسرعة ${v.toFixed(1)} كم/س` : `Walk: ${km.toFixed(2)} km at ${v.toFixed(1)} km/h`));
 }
 /* ---- v88: in-app APK update. The app reads version.json next to the download page; when a newer build exists it offers a one-tap update (Android asks you to confirm the install). ---- */
@@ -11981,7 +11995,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v122';
+const APP_VER = 'tracky-v123';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
