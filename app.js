@@ -10976,13 +10976,16 @@ function ocrLoad(){
   })().catch(e => { OCRP = null; throw e; });
   return OCRP;
 }
+function ocrPrep(url){ return new Promise(ok => { const im = new Image(); im.onload = () => { try { const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const x = cv.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, cv.width, cv.height), a = d.data, h = new Uint32Array(256); for (let i = 0; i < a.length; i += 4){ const g = (a[i] * .299 + a[i + 1] * .587 + a[i + 2] * .114) | 0; a[i] = a[i + 1] = a[i + 2] = g; h[g]++; } const n = a.length / 4; let c = 0, lo = 0, hi = 255; for (let v = 0; v < 256; v++){ c += h[v]; if (c >= n * .02){ lo = v; break; } } c = 0; for (let v = 255; v >= 0; v--){ c += h[v]; if (c >= n * .02){ hi = v; break; } } const k = hi > lo + 20 ? 255 / (hi - lo) : 1; for (let i = 0; i < a.length; i += 4){ const g = Math.max(0, Math.min(255, (a[i] - lo) * k)); a[i] = a[i + 1] = a[i + 2] = g; } x.putImageData(d, 0, 0); ok(cv.toDataURL('image/jpeg', .92)); } catch(e){ ok(url); } }; im.onerror = () => ok(url); im.src = url; }); }
 async function fmOcr(){
   if (!FM || FM.busy || !FM.img) return; FM.busy = true; FM.err = ''; FM.note = ''; FM.ocr = false; FM.ocrMsg = I('Loading the reader…'); renderFM();
   try {
     OCRLOG = m => { if (!FM || !FM.busy || !m || !m.status) return; const t = (/load|init|download/.test(m.status) ? I('Loading the reader…') : I('Reading the label…')) + (m.progress != null && m.progress > 0 && m.progress < 1 ? ' ' + Math.round(m.progress * 100) + '%' : ''); if (t !== FM.ocrMsg){ FM.ocrMsg = t; const el = $('nfOcrMsg'); if (el) el.textContent = t; } };
-    const w = await ocrLoad(); const r = await w.recognize('data:image/jpeg;base64,' + FM.img); if (!FM) return;
-    const P = ocrParse(r && r.data && r.data.text);
-    if (!P){ FM.busy = false; FM.err = I('Could not find a nutrition table in the photo. Try a straighter, closer shot, or use the AI.'); renderFM(); return; }
+    const w = await ocrLoad(); let src = 'data:image/jpeg;base64,' + FM.img;
+    try { if (FM.file) src = await ocrPrep(await fileToJpeg(FM.file, 2200, .9)); } catch(_){}
+    let P = null, seen = '';
+    for (const psm of ['6', '4', '3']){ try { await w.setParameters({tessedit_pageseg_mode:psm, preserve_interword_spaces:'1'}); } catch(_){} const r = await w.recognize(src); if (!FM) return; const txt = (r && r.data && r.data.text) || ''; if (txt.length > seen.length) seen = txt; P = ocrParse(txt); if (P) break; }
+    if (!P){ FM.busy = false; FM.err = I('Could not find a nutrition table in the photo. Try a straighter, closer shot, or use the AI.') + (seen.trim() ? ' [' + seen.replace(/\s+/g, ' ').trim().slice(0, 120) + ']' : ''); renderFM(); return; }
     const txt = String(FM.ptxt || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)), mm = /(\d+(?:[.,]\d+)?)\s*(?:g|gm|جم|جرام|ml|مل)?/i.exec(txt), ug = mm ? +mm[1].replace(',', '.') : 0, g = ug > 0 ? Math.min(5000, ug) : (P.serv || 100), k = g / 100;
     const nm = txt.replace(/\d+(?:[.,]\d+)?\s*(?:g|gm|جم|جرام|ml|مل)?/gi, '').trim().slice(0, 60);
     const it = mkRaw({name:nm || 'Packaged food', name_ar:nm ? '' : 'منتج معبأ', emoji:'🏷️', grams:g, cal:P.cal * k, p:P.p * k, c:P.c * k, f:P.f * k, meal:FM.meal}, FM.meal, 'ocr');
@@ -11334,7 +11337,7 @@ function reviewLive(){ const b = $(MODAL), on = FM.rev.filter(r => r.on), tot = 
   b.querySelectorAll('.nf-rv').forEach((el, i) => { const r = FM.rev[i]; if (r){ el.classList.toggle('off', !r.on); const s = el.querySelector('.t small'); if (s) s.textContent = `${fmt(r.it.cal)} ${I('kcal')} · ${macroLine(r.it)}${r.est ? ' · ' + I('amount estimated') : ''}`; } }); const ab = b.querySelector('[data-a="addall"]'); if (ab){ ab.disabled = !on.length; ab.textContent = '＋ ' + I('Add') + ' ' + on.length; } }
 function doAdd(items, msg){ const undo = addItems(items, FM.date); closeModal(MODAL); showToast(msg || ('✅ ' + I('Added')), undo); try { buzz(10); } catch(e){} }
 async function fmFile(file){
-  try { const d = await fileToJpeg(file, 1280, .82); FM.img = d.split(',')[1]; FM.err = ''; } catch(e){ FM.err = I('Could not read that image.'); } renderFM();
+  try { const d = await fileToJpeg(file, 1280, .82); FM.img = d.split(',')[1]; FM.file = file; FM.err = ''; } catch(e){ FM.err = I('Could not read that image.'); } renderFM();
 }
 async function fmAnalyze(){
   if (FM.busy) return; const st = FM.stage; FM.err = ''; FM.unk = []; FM.note = ''; FM.ocr = false;
@@ -11389,7 +11392,7 @@ function fmClick(e){
   else if (a === 'bclook'){ const c = ($('nfBC') || {}).value || ''; scanLookup(c); }
   else if (a === 'analyze') fmAnalyze();
   else if (a === 'kind'){ FM.kind = v; renderFM(); }
-  else if (a === 'reimg'){ FM.img = null; renderFM(); }
+  else if (a === 'reimg'){ FM.img = null; FM.file = null; renderFM(); }
   else if (a === 'ocr') fmOcr();
   else if (a === 'rvon'){ FM.rev[+el.dataset.i].on = el.checked; reviewLive(); }
   else if (a === 'addall'){ const on = FM.rev.filter(r => r.on).map(r => Object.assign(r.it, {meal:FM.meal})); if (on.length === 1 && FM.kind === 'label' && FM.bc) { try { rememberLabelProduct(on[0], FM.bc); } catch(_){} } if (on.length) doAdd(on, '✅ ' + I('Added') + ' ' + on.length); }
@@ -12168,7 +12171,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v130';
+const APP_VER = 'tracky-v131';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
