@@ -123,6 +123,14 @@ Nothing to add.|مفيش حاجة للإضافة.|Rien à ajouter.
 Nothing to copy|مفيش حاجة للنسخ|Rien à copier
 Nothing to export yet.|مفيش حاجة للتصدير لسه.|Rien à exporter pour l'instant.
 Nutrition label|ملصق القيم الغذائية|Étiquette nutritionnelle
+Read on my phone (no AI, works offline)|اقرأه على موبايلي (من غير AI وبدون نت)|Lire sur mon téléphone (sans IA, hors ligne)
+Loading the reader…|بحمّل القارئ…|Chargement du lecteur…
+Reading the label…|بقرا الجدول…|Lecture de l'étiquette…
+Could not find a nutrition table in the photo. Try a straighter, closer shot, or use the AI.|مالقيتش جدول القيم الغذائية في الصورة. صوّر أقرب وبشكل مستقيم، أو استخدم الـAI.|Aucun tableau nutritionnel trouvé. Rapproche-toi et prends la photo bien droite, ou utilise l'IA.
+Offline reading is not available yet. Use the AI option instead.|القراءة بدون نت لسه مش متاحة. استخدم خيار الـAI.|La lecture hors ligne n'est pas encore disponible. Utilise l'option IA.
+Could not read the label. Try again or use the AI.|مقدرتش أقرا الجدول. جرّب تاني أو استخدم الـAI.|Impossible de lire l'étiquette. Réessaie ou utilise l'IA.
+Read on your phone. Check the numbers before you save.|اتقرا على موبايلك. راجع الأرقام قبل ما تحفظ.|Lu sur ton téléphone. Vérifie les chiffres avant d'enregistrer.
+Some numbers look unsure.|فيه أرقام مش متأكد منها.|Certains chiffres semblent incertains.
 Nuts & seeds|مكسرات وبذور|Noix et graines
 Oils & fats|زيوت ودهون|Huiles et graisses
 P|ب|P
@@ -10911,6 +10919,77 @@ function jsonOf(text){
   let s = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim(); const a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b < a) return null;
   s = s.slice(a, b + 1); try { return JSON.parse(s); } catch(e){ try { return JSON.parse(s.replace(/,\s*([}\]])/g, '$1')); } catch(_){ return null; } } }
 const NUTRI_SYS = 'You are the nutrition estimator inside a gym tracking app. Estimate calories and macros for the foods the user describes or shows. Reply with ONLY one JSON object, no markdown: {"type":"food"|"label","items":[{"name":"...","name_ar":"...","grams":number,"cal":number,"p":number,"c":number,"f":number,"emoji":"one emoji"}],"note":"one short sentence, optional"}. cal, p, c, f are for the WHOLE amount of that item (not per 100 g). RULES: (1) Use ONLY what is visible in the photo or written by the user; never add foods that are not shown. (2) For a NUTRITION LABEL: read the table exactly. Find the serving size and the pack/net weight on the pack. If the user states an amount use it; otherwise use the WHOLE PACK (net weight) when it is printed, else one serving. Scale the per-100 g (or per-serving) numbers to that amount, set "grams" to that amount, and write the amount in "note" (for example "Whole pack 200 g"). Return one item for the product, named from the brand/product name on the pack. (3) For a MEAL PHOTO: list every visible food as a separate item, estimate grams from the plate size, and use typical Egyptian recipes and portions (koshary, ful, taameya, molokhia, hawawshi, fattah, mahshi, baladi bread...). (4) Write "name" in the language the user used (English if unsure) and always add "name_ar" in Arabic. (5) If nothing edible or readable is found return {"items":[]}.';
+/* ---------- v130: read a nutrition label on the phone (Tesseract.js, lazy-loaded from the static site, no AI) ---------- */
+function ocrParse(raw){
+  const dig = s => s.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+  const t = dig(String(raw || '')).replace(/٫/g, '.').replace(/(\d),(\d{3})(?!\d)/g, '$1$2').replace(/(\d),(\d{1,2})(?!\d)/g, '$1.$2').toLowerCase();
+  const lines = t.split(/\n+/).map(s => s.trim()).filter(Boolean);
+  const NUM = /(\d+(?:\.\d+)?)\s*(%|mg|mcg|µg|kj|kcal|cal|g|gm|غ|جم|جرام)?/g;
+  const after = (s, from, max) => { const out = []; let m; NUM.lastIndex = 0; const q = s.slice(from); while ((m = NUM.exec(q)) && out.length < (max || 2)){ const u = m[2] || ''; if (u === '%' || u === 'mg' || u === 'mcg' || u === 'µg') continue; out.push(+m[1]); } return out; };
+  const find = (re, bad) => { for (let i = 0; i < lines.length; i++){ const m = re.exec(lines[i]); if (!m || (bad && bad.test(lines[i]))) continue; const v = after(lines[i], m.index + m[0].length); if (v.length) return {v, i}; } return null; };
+  /* energy: numbers written with kcal; else the number that matches the kJ value / 4.184; else kJ / 4.184 */
+  let en = null;
+  for (let i = 0; i < lines.length && !en; i++){ if (!/energy|calori|kcal|سعرات|طاقة/.test(lines[i])) continue; const L = lines[i];
+    const k = [...L.matchAll(/(\d+(?:\.\d+)?)\s*(?:kcal|cal\b)/g)].map(m => +m[1]), kjs = [...L.matchAll(/(\d+(?:\.\d+)?)\s*kj/g)].map(m => +m[1]);
+    if (k.length) en = {v:k.slice(0, 2), i};
+    else if (kjs.length){ const all = [...L.matchAll(/\d+(?:\.\d+)?/g)].map(m => +m[0]), K = kjs[0], hit = all.find(x => x !== K && Math.abs(x * 4.184 - K) < K * .08); en = {v:[hit || K / 4.184], i}; }
+    else { const m = /energy|calori\w*|سعرات\w*|طاقة/.exec(L); const v = after(L, m.index + m[0].length).filter(x => x <= 900); if (v.length) en = {v, i}; } }
+  const pr = find(/protein\w*|بروتين\w*/), cb = find(/carbohydrate\w*|carbs?\b|كربوهيدرات|كاربوهيدرات|نشويات/), ft = find(/\bfat\b|\bfats\b|total fat|دهون|الدهون/, /saturat|trans|مشبع|متحول|polyun|monoun/);
+  if (!pr && !cb && !ft && !en) return null;
+  /* serving & pack sizes */
+  const num = s => { const m = /(\d+(?:\.\d+)?)\s*(kg|كجم|g|gm|ml|l\b|غ|جم|جرام|مل)/.exec(s); if (!m) return 0; let v = +m[1]; if (/kg|كجم/.test(m[2]) || m[2] === 'l') v *= 1000; return v; };
+  let serv = 0, pack = 0; for (const l of lines){ if (!serv && /serving size|serv\w*[^0-9\n]{0,20}\(|حجم الحصة|الحصة/.test(l)){ const v = num(l.slice(l.search(/serv|حجم|الحصة/))); if (v >= 5 && v <= 1000) serv = v; }
+    if (!pack && /net\s*(?:wt|weight|cont|quant)|الوزن الصافي|صافي|الصافي/.test(l)){ const v = num(l); if (v >= 10 && v <= 5000) pack = v; } }
+  /* columns: which comes first, per 100 g or per serving? */
+  let i100 = -1, iSv = -1, order = null;
+  lines.forEach((l, i) => { const a = l.search(/per\s*100|100\s*(?:g|gm|ml|جم|جرام|مل)|لكل\s*100|فى\s*100|في\s*100/), b = l.search(/per\s*serv|serving|portion|حصة|الحصة|لكل حصة/); if (a >= 0 && i100 < 0) i100 = i * 1000 + a; if (b >= 0 && iSv < 0) iSv = i * 1000 + b; });
+  if (i100 >= 0 && iSv >= 0 && !/serving size/.test(lines[Math.floor(iSv / 1000)] || '')) order = i100 < iSv ? ['p100', 'sv'] : ['sv', 'p100']; else if (i100 >= 0) order = ['p100']; else if (iSv >= 0 || serv) order = ['sv'];
+  const assumed = !order; if (!order) order = ['p100', 'sv'];
+  const cols = {p100:{}, sv:{}}, put = (key, o) => { if (!o) return; o.v.forEach((x, j) => { if (j < order.length) cols[order[j]][key] = x; }); };
+  put('cal', en); put('p', pr); put('c', cb); put('f', ft);
+  const has = o => ['p', 'c', 'f'].some(k => o[k] != null), any = o => has(o) || o.cal != null;
+  let base = any(cols.p100) ? cols.p100 : cols.sv, bound = 100, per100Scale = 1, svOnly = base === cols.sv;
+  if (svOnly){ if (serv){ per100Scale = 100 / serv; bound = serv * 1.01; } else bound = 1000; }
+  if (!any(base)) return null;
+  /* repair typical OCR slips (lost decimal point 85->8.5, g read as 9: 279->27, 6.69->6.6) by matching the energy value */
+  const cand = v => { const a = [[v, 0]]; const s = String(v); if (/9$/.test(s)){ const d = s.replace(/\.?9$/, ''); if (d !== '' && d !== s && +d >= 0){ a.push([+d, .2]); if (+d >= 10 && Number.isInteger(+d)) a.push([+d / 10, 1.7]); } } if (v >= 10 && Number.isInteger(v)) a.push([v / 10, 1.5]); return a; };
+  const O = {cal:base.cal, p:base.p || 0, c:base.c || 0, f:base.f || 0, mp:base.p != null, mc:base.c != null, mf:base.f != null};
+  const exp = (p, c, f) => 4 * p + 4 * c + 9 * f, bad0 = [O.p, O.c, O.f].some(x => x > bound), err0 = O.cal != null ? Math.abs(O.cal - exp(O.p, O.c, O.f)) : 0;
+  let best = {s:Infinity, p:O.p, c:O.c, f:O.f};
+  if (O.cal != null && (bad0 || err0 > Math.max(25, O.cal * .15)))
+    cand(O.p).forEach(([p, i]) => cand(O.c).forEach(([c, j]) => cand(O.f).forEach(([f, k]) => { const bad = [p, c, f].some(x => x > bound), s = Math.max(0, Math.abs(O.cal - exp(p, c, f)) - 12) + (bad ? 1e4 : 0) + i + j + k; if (s < best.s) best = {s, p, c, f}; })));
+  let fixed = false;
+  if (best.s < Infinity && (best.p !== O.p || best.c !== O.c || best.f !== O.f)){ const b0 = Math.max(0, err0 - 12) + (bad0 ? 1e4 : 0); if (best.s < b0 * .6){ O.p = best.p; O.c = best.c; O.f = best.f; fixed = true; } }
+  const e2 = exp(O.p, O.c, O.f); let cal = O.cal != null ? O.cal : e2;
+  const warn = [O.p, O.c, O.f].some(x => x > bound) || (e2 > 0 && Math.abs(cal - e2) > Math.max(30, e2 * .2)) || !(O.mp && O.mc && O.mf) || (assumed && !serv);
+  return {cal:Math.round(cal * per100Scale), p:+(O.p * per100Scale).toFixed(1), c:+(O.c * per100Scale).toFixed(1), f:+(O.f * per100Scale).toFixed(1), serv, pack, warn, fixed, perServ:svOnly};
+}
+
+let OCRW = null, OCRP = null, OCRLOG = null;
+function ocrLoad(){
+  if (OCRW) return Promise.resolve(OCRW); if (OCRP) return OCRP; const B = window.OCR_BASE; if (!B) return Promise.reject(new Error('OCR_FILES'));
+  OCRP = (async () => {
+    if (!window.Tesseract) await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = B + '/tesseract.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('OCR_FILES')); document.head.appendChild(sc); });
+    const mk = gz => window.Tesseract.createWorker('eng', 1, {workerPath: B + '/worker.min.js', corePath: B + '/core/', langPath: B + '/lang/', gzip: gz, logger: m => { try { OCRLOG && OCRLOG(m); } catch(_){} }});
+    try { OCRW = await mk(true); } catch(e){ OCRW = await mk(false); }
+    return OCRW;
+  })().catch(e => { OCRP = null; throw e; });
+  return OCRP;
+}
+async function fmOcr(){
+  if (!FM || FM.busy || !FM.img) return; FM.busy = true; FM.err = ''; FM.note = ''; FM.ocr = false; FM.ocrMsg = I('Loading the reader…'); renderFM();
+  try {
+    OCRLOG = m => { if (!FM || !FM.busy || !m || !m.status) return; const t = (/load|init|download/.test(m.status) ? I('Loading the reader…') : I('Reading the label…')) + (m.progress != null && m.progress > 0 && m.progress < 1 ? ' ' + Math.round(m.progress * 100) + '%' : ''); if (t !== FM.ocrMsg){ FM.ocrMsg = t; const el = $('nfOcrMsg'); if (el) el.textContent = t; } };
+    const w = await ocrLoad(); const r = await w.recognize('data:image/jpeg;base64,' + FM.img); if (!FM) return;
+    const P = ocrParse(r && r.data && r.data.text);
+    if (!P){ FM.busy = false; FM.err = I('Could not find a nutrition table in the photo. Try a straighter, closer shot, or use the AI.'); renderFM(); return; }
+    const txt = String(FM.ptxt || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)), mm = /(\d+(?:[.,]\d+)?)\s*(?:g|gm|جم|جرام|ml|مل)?/i.exec(txt), ug = mm ? +mm[1].replace(',', '.') : 0, g = ug > 0 ? Math.min(5000, ug) : (P.serv || 100), k = g / 100;
+    const nm = txt.replace(/\d+(?:[.,]\d+)?\s*(?:g|gm|جم|جرام|ml|مل)?/gi, '').trim().slice(0, 60);
+    const it = mkRaw({name:nm || 'Packaged food', name_ar:nm ? '' : 'منتج معبأ', emoji:'🏷️', grams:g, cal:P.cal * k, p:P.p * k, c:P.c * k, f:P.f * k, meal:FM.meal}, FM.meal, 'ocr');
+    FM.rev = [{it, on:true}]; FM.ocr = true; FM.note = I('Read on your phone. Check the numbers before you save.') + ' · ' + Math.round(g) + ' g' + (P.warn ? ' · ' + I('Some numbers look unsure.') : '');
+    FM.busy = false; FM.stage = 'review'; renderFM();
+  } catch(e){ if (!FM) return; FM.busy = false; console.error(e); FM.err = e && e.message === 'OCR_FILES' ? I('Offline reading is not available yet. Use the AI option instead.') : I('Could not read the label. Try again or use the AI.'); FM.stage = 'photo'; renderFM(); }
+}
 async function askFood(text, imgB64, hints){
   if (!coachReady()) throw new Error(tr('Connect the AI coach in Settings (Gemini key) to analyze meals with AI.'));
   const parts = []; let msg = 'User text: ' + (text || '(none)') + '\nToday is ' + todayKey() + '.';
@@ -11196,7 +11275,7 @@ function renderFM(){
     h = `<h2>🍽️ <span>${I('Add food')}</span></h2>${stageTabs()}${mealChips()}`;
     if (st === 'search') h += `<input type="search" id="nfQ" class="in" placeholder="${E(I('Search foods (Arabic or English)'))}" autocomplete="off" value="${E(FM.q)}" style="direction:auto;text-align:start"><div class="nf-cats"><button type="button" data-tone="none" data-a="cat" data-v="all" class="${FM.cat === 'all' ? 'on' : ''}">${I('All')}</button><button type="button" data-tone="none" data-a="cat" data-v="fav" class="${FM.cat === 'fav' ? 'on' : ''}">⭐</button>${Object.keys(NU.custom).length ? `<button type="button" data-tone="none" data-a="cat" data-v="custom" class="${FM.cat === 'custom' ? 'on' : ''}">🍳 ${I('Mine')}</button>` : ''}${CATS.map(([k, e, l]) => `<button type="button" data-tone="none" data-a="cat" data-v="${k}" class="${FM.cat === k ? 'on' : ''}">${e} ${I(l)}</button>`).join('')}</div><div id="nfList" class="nf-list"></div><button type="button" class="sec nf-new" data-tone="none" data-a="cfnew">＋ ${I('Create my own food')}</button>`;
     if (st === 'text') h += `<small class="insight2">${I('Write or say what you ate. Examples:')} <i>${E(LANG === 'ar' ? 'بيضتين وعيش بلدي وكوب شاي' : 'two eggs, 2 baladi bread and a cup of milk')}</i></small><div class="nf-ta"><textarea id="nfT" class="in" rows="3" placeholder="${E(I('What did you eat?'))}" style="direction:auto;text-align:start">${E(FM.text || '')}</textarea><button type="button" id="nfMic" class="nf-mic" data-tone="none" data-a="mic" aria-label="Microphone">🎤</button></div><div id="nfSay" class="nf-say"></div>${FM.err ? `<div class="nf-err">${E(FM.err)}</div>` : ''}<button type="button" data-a="analyze"${FM.busy ? ' disabled' : ''}>${FM.busy ? '⏳ ' + I('Working…') : '✨ ' + I('Add')}</button><small class="insight2">${I('Common foods are matched instantly on your phone. Anything else is estimated by the AI coach.')}</small>`;
-    if (st === 'photo') h += `<div class="nf-ph"><div class="nf-modes">${[['food', '🍽️', 'Meal photo'], ['label', '🏷️', 'Nutrition label']].map(([k, e, l]) => `<button type="button" data-tone="none" data-a="kind" data-v="${k}" class="${FM.kind === k ? 'on' : ''}">${e} ${I(l)}</button>`).join('')}</div>${FM.img ? `<img class="nf-pv" src="data:image/jpeg;base64,${FM.img}" alt="">` : `<label class="nf-pick">📸 ${I('Take or choose a photo')}<input type="file" id="nfFile" accept="image/*" hidden></label>`}<input type="text" id="nfPt" class="in" placeholder="${E(I(FM.kind === 'label' ? 'How much did you eat? (optional)' : 'Anything the AI should know? (optional)'))}" value="${E(FM.ptxt || '')}" style="direction:auto;text-align:start">${FM.err ? `<div class="nf-err">${E(FM.err)}</div>` : ''}<button type="button" data-a="analyze"${FM.busy || !FM.img ? ' disabled' : ''}>${FM.busy ? '⏳ ' + I('Analyzing…') : '✨ ' + I('Analyze')}</button>${FM.img ? `<button type="button" class="sec" data-tone="none" data-a="reimg">${I('Choose another photo')}</button>` : ''}<small class="insight2">${I('The AI gives an estimate. Check the amounts before you save.')}</small></div>`;
+    if (st === 'photo') h += `<div class="nf-ph"><div class="nf-modes">${[['food', '🍽️', 'Meal photo'], ['label', '🏷️', 'Nutrition label']].map(([k, e, l]) => `<button type="button" data-tone="none" data-a="kind" data-v="${k}" class="${FM.kind === k ? 'on' : ''}">${e} ${I(l)}</button>`).join('')}</div>${FM.img ? `<img class="nf-pv" src="data:image/jpeg;base64,${FM.img}" alt="">` : `<label class="nf-pick">📸 ${I('Take or choose a photo')}<input type="file" id="nfFile" accept="image/*" hidden></label>`}<input type="text" id="nfPt" class="in" placeholder="${E(I(FM.kind === 'label' ? 'How much did you eat? (optional)' : 'Anything the AI should know? (optional)'))}" value="${E(FM.ptxt || '')}" style="direction:auto;text-align:start">${FM.err ? `<div class="nf-err">${E(FM.err)}</div>` : ''}<button type="button" data-a="analyze"${FM.busy || !FM.img ? ' disabled' : ''}>${FM.busy ? '⏳ ' + I('Analyzing…') : '✨ ' + I('Analyze')}</button>${FM.kind === 'label' && FM.img ? `<button type="button" class="sec" data-tone="none" data-a="ocr"${FM.busy ? ' disabled' : ''}>📴 ${I('Read on my phone (no AI, works offline)')}</button>` : ''}<div id="nfOcrMsg" class="nf-say">${FM.busy && FM.ocrMsg ? E(FM.ocrMsg) : ''}</div>${FM.img ? `<button type="button" class="sec" data-tone="none" data-a="reimg">${I('Choose another photo')}</button>` : ''}<small class="insight2">${I('The AI gives an estimate. Check the amounts before you save.')}</small></div>`;
   }
   if (st === 'scan'){
     h = `<h2>🏷️ <span>${I('Scan a barcode')}</span></h2>${stageTabs()}${mealChips()}<div class="nf-scan"><div class="vw"><video id="nfV" playsinline muted></video><i class="ln"></i></div><small id="nfScanMsg" class="insight2">${I('Point the camera at the barcode, or type the numbers below.')}</small><div class="nf-bc"><input type="text" id="nfBC" class="in" inputmode="numeric" placeholder="6221234567890" autocomplete="off" style="direction:ltr"><button type="button" data-a="bclook">${I('Look up')}</button></div><div class="nf-bcx"><button type="button" class="sec" data-tone="none" data-a="bcpic">🖼️ ${LANG === 'ar' ? 'صورة باركود من المعرض' : 'Barcode from a photo'}</button><input type="file" id="nfBCf" accept="image/*" hidden></div>${FM.err ? `<div class="nf-err">${E(FM.err)}</div>` : ''}${FM.nf && FM.bc ? `<div class="nf-bcx"><button type="button" data-tone="none" data-a="bcmake">✍️ ${LANG === 'ar' ? 'أضفه بنفسك (وهفتكر الباركود)' : 'Add it yourself (barcode remembered)'}</button><button type="button" class="sec" data-tone="none" data-a="bcphoto">📸 ${I('Photo')}</button></div>` : ''}${FM.busy ? `<div class="nf-busy"><i></i> ${I('Looking it up...')}</div>` : ''}</div>`;
@@ -11223,7 +11302,7 @@ function renderFM(){
   }
   else if (st === 'review'){
     const on = FM.rev.filter(r => r.on), tot = sumM(on.map(r => r.it));
-    h = `<div class="nf-ah">${back}<h2>🧾 <span>${I('Review')}</span></h2></div>${FM.note ? `<div class="nf-note">🤖 ${E(FM.note)}</div>` : ''}${FM.unk && FM.unk.length ? `<div class="nf-err">${I('Could not recognize:')} ${E(FM.unk.join(' · '))}</div>` : ''}
+    h = `<div class="nf-ah">${back}<h2>🧾 <span>${I('Review')}</span></h2></div>${FM.note ? `<div class="nf-note">${FM.ocr ? '📴' : '🤖'} ${E(FM.note)}</div>` : ''}${FM.unk && FM.unk.length ? `<div class="nf-err">${I('Could not recognize:')} ${E(FM.unk.join(' · '))}</div>` : ''}
     <div class="nf-rev">${FM.rev.map((r, i) => `<div class="nf-rv${r.on ? '' : ' off'}"><input type="checkbox" data-a="rvon" data-i="${i}"${r.on ? ' checked' : ''} aria-label="Include"><span class="e">${E(r.it.e)}</span><div class="t"><b>${E(iname(r.it))}${r.ai ? ' <em>🤖</em>' : ''}</b><small>${fmt(r.it.cal)} ${I('kcal')} · ${macroLine(r.it)}${r.est ? ' · ' + I('amount estimated') : ''}</small></div><label class="g"><input type="number" class="in" data-a="rvg" data-i="${i}" value="${r.it.g}" min="1" inputmode="numeric"><small>g</small></label></div>`).join('') || `<small class="insight2">${I('Nothing to add.')}</small>`}</div>
     <div class="nf-mx"><div class="k"><b>${fmt(tot.cal)}</b><small>${I('kcal')}</small></div><div><b>${fmt(tot.p)}</b><small>${I('Protein')}</small></div><div><b>${fmt(tot.c)}</b><small>${I('Carbs')}</small></div><div><b>${fmt(tot.f)}</b><small>${I('Fat')}</small></div></div>${mealChips()}
     <div class="nf-act"><button type="button" data-a="addall"${on.length ? '' : ' disabled'}>＋ ${I('Add')} ${on.length}</button></div>`;
@@ -11258,7 +11337,7 @@ async function fmFile(file){
   try { const d = await fileToJpeg(file, 1280, .82); FM.img = d.split(',')[1]; FM.err = ''; } catch(e){ FM.err = I('Could not read that image.'); } renderFM();
 }
 async function fmAnalyze(){
-  if (FM.busy) return; const st = FM.stage; FM.err = ''; FM.unk = []; FM.note = '';
+  if (FM.busy) return; const st = FM.stage; FM.err = ''; FM.unk = []; FM.note = ''; FM.ocr = false;
   if (st === 'text'){
     const txt = ($('nfT') || {}).value || FM.text || ''; FM.text = txt; if (!txt.trim()){ FM.err = I('Write what you ate first.'); return renderFM(); }
     const P = parseMeal(txt), meal = P.meal || FM.meal; FM.meal = meal;
@@ -11311,6 +11390,7 @@ function fmClick(e){
   else if (a === 'analyze') fmAnalyze();
   else if (a === 'kind'){ FM.kind = v; renderFM(); }
   else if (a === 'reimg'){ FM.img = null; renderFM(); }
+  else if (a === 'ocr') fmOcr();
   else if (a === 'rvon'){ FM.rev[+el.dataset.i].on = el.checked; reviewLive(); }
   else if (a === 'addall'){ const on = FM.rev.filter(r => r.on).map(r => Object.assign(r.it, {meal:FM.meal})); if (on.length === 1 && FM.kind === 'label' && FM.bc) { try { rememberLabelProduct(on[0], FM.bc); } catch(_){} } if (on.length) doAdd(on, '✅ ' + I('Added') + ' ' + on.length); }
   else if (a === 'mic') micToggle();
@@ -12088,7 +12168,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v129';
+const APP_VER = 'tracky-v130';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -12307,6 +12387,7 @@ function exMuscleHtml(name){
    Photos, step-by-step text, tips and 369 extra exercises come from a separate static site (REPDB_BASE), never from this repo:
    the RepDB free licence allows in-app use with a credit line (Settings, App version) but not republishing the data as a dataset. Empty = feature off. */
 const REPDB_BASE = 'https://polished-mud-4da3.lokielsyed07.workers.dev';
+window.OCR_BASE = REPDB_BASE ? REPDB_BASE + '/ocr' : '';
 const rdbNk = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const rdbFix = s => String(s || '').toLowerCase().replace(/cuel|curll/g, 'curl').replace(/dumbbel\b|dumbel|dumbell/g, 'dumbbell').replace(/puchdown|pushdwon|pushdon/g, 'pushdown').replace(/\bbaysian\b|\bbayesean\b/g, 'bayesian').replace(/\bpulover\b/g, 'pullover');
 /* ---- v122: forgiving matcher for names typed or dictated by the user (plurals, "push down", typos). Cached per name. ---- */
