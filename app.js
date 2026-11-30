@@ -4851,13 +4851,33 @@ async function geminiSdk(key, model, system, hist, userParts, onChunk, maxTokens
   return full;
 }
 
+/* start models one after another (every `delay` ms, or at once if the running ones failed); first good answer wins */
+function raceModels(models, delay, fn){
+  return new Promise((resolve, reject) => {
+    let started = 0, running = 0, won = false, timer = 0; const errs = [];
+    const next = () => {
+      clearTimeout(timer); if (won) return;
+      if (started >= models.length){ if (!running) reject(new Error(errs.join(' | ') || 'no answer')); return; }
+      const m = models[started++]; running++;
+      Promise.resolve().then(() => fn(m)).then(t => { running--; if (won) return; if (t){ won = true; clearTimeout(timer); resolve({t, m}); } else { errs.push(m + ': empty'); next(); } },
+        e => { running--; errs.push(m + ': ' + String((e && e.message) || e).slice(0, 100)); if (!won) next(); });
+      if (started < models.length) timer = setTimeout(next, delay);
+    };
+    next();
+  });
+}
+function warmSdk(){ try { if (!_genaiMod && settings && settings.geminiKey && !window._sdkWarm){ window._sdkWarm = import('https://esm.run/@google/genai').then(m => { _genaiMod = m; }).catch(() => { window._sdkWarm = null; }); } } catch(_){} }
 async function askCoach(system, hist, userText, onChunk, maxTokens, images){
   const key = geminiKey();
   const userParts = [{text:userText}]; (images || []).forEach(im => { userParts.push({text:im.t}); userParts.push({inlineData:{mimeType:'image/jpeg', data:im.d}}); });
   if (!(settings && settings.geminiKey) && APP_CONFIG.coachUrl) return askViaServer(system, hist, userParts, onChunk, maxTokens);
   if (!geminiReady()) throw new Error('No Gemini API key set. Add yours in Settings.');
   const sdkErrors = [];
-  for (const m of [...new Set(['gemini-flash-latest', geminiModel()])]){
+  if (window._askHedge){
+    try { const r = await raceModels(['gemini-flash-latest', 'gemini-flash-lite-latest', geminiModel()], 6500, m => geminiSdk(key, m, system, hist, userParts, onChunk, maxTokens)); _geminiRoute = 'SDK'; return r.t; }
+    catch(e){ sdkErrors.push('SDK race: ' + String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 200)); }
+  }
+  else for (const m of [...new Set(['gemini-flash-latest', geminiModel()])]){
     try {
       const t = await geminiSdk(key, m, system, hist, userParts, onChunk, maxTokens);
       if (t){ _geminiRoute = 'SDK'; if (m !== settings.model){ settings.model = m; save(); } return t; }
@@ -10997,11 +11017,15 @@ async function askFood(text, imgB64, hints){
   if (!coachReady()) throw new Error(tr('Connect the AI coach in Settings (Gemini key) to analyze meals with AI.'));
   const parts = []; let msg = 'User text: ' + (text || '(none)') + '\nToday is ' + todayKey() + '.';
   if (hints && hints.length) msg += '\nKnown per-100g values from the app database (prefer these when they match): ' + hints.map(f => `${f.en}: ${f.cal} kcal, P${f.p} C${f.c} F${f.f}`).join('; ') + '.';
-  const prev = window._askTemp, prevG = window._askGen; window._askTemp = .2; window._askGen = {responseMimeType:'application/json', thinkingConfig:{thinkingBudget:0}};
-  try { const out = await askCoach(NUTRI_SYS, [], msg, () => {}, 4096, imgB64 ? [{t:'Meal or label photo:', d:imgB64}] : null);
+  const ck = msg + '|' + (imgB64 ? imgB64.length + imgB64.slice(2000, 2060) : ''); window._foodCache = window._foodCache || {};
+  if (window._foodCache[ck]) return window._foodCache[ck]();
+  const prev = window._askTemp, prevG = window._askGen; window._askTemp = .2; window._askGen = {responseMimeType:'application/json', thinkingConfig:{thinkingBudget:0}}; window._askHedge = true;
+  const t0 = Date.now(), tick = setInterval(() => { const b = document.querySelector('[data-a="analyze"]'); if (b && FM && FM.busy) b.textContent = '⏳ ' + I('Analyzing…') + ' ' + Math.round((Date.now() - t0) / 1000) + 's'; }, 1000);
+  try { const out = await askCoach(NUTRI_SYS, [], msg, () => {}, 1500, imgB64 ? [{t:'Meal or label photo:', d:imgB64}] : null);
     const j = jsonOf(out); if (!j || !Array.isArray(j.items)) throw new Error(tr('The AI answer could not be read. Try again or describe the meal differently.'));
-    return {type:j.type === 'label' ? 'label' : 'food', note:String(j.note || '').slice(0, 200), items:j.items.slice(0, 12).filter(x => x && (x.name || x.name_ar) && isFinite(+x.cal || +x.p + +x.c + +x.f)).map(x => mkRaw(x, null, imgB64 ? 'photo' : 'ai'))}; }
-  finally { window._askTemp = prev === undefined ? null : prev; window._askGen = prevG; }
+    const mk = () => ({type:j.type === 'label' ? 'label' : 'food', note:String(j.note || '').slice(0, 200), items:j.items.slice(0, 12).filter(x => x && (x.name || x.name_ar) && isFinite(+x.cal || +x.p + +x.c + +x.f)).map(x => mkRaw(x, null, imgB64 ? 'photo' : 'ai'))});
+    window._foodCache[ck] = mk; return mk(); }
+  finally { clearInterval(tick); window._askHedge = false; window._askTemp = prev === undefined ? null : prev; window._askGen = prevG; }
 }
 
 /* ---------- insights ---------- */
@@ -11238,7 +11262,7 @@ const MODAL = 'modalFood';
 function fmBox(){ const b = mkModal(MODAL, 'padding-bottom:1.2rem'); if (!b.dataset.init){ b.dataset.init = 1; onModalClose(MODAL, () => { if (VT === MIC) { voiceStop(false); VT = null; } scanStop(); FM = null; }); b.addEventListener('click', fmClick); b.addEventListener('input', fmInput); b.addEventListener('change', e => { const t = e.target; if (t && t.id === 'nfFile' && t.files && t.files[0] && FM){ const f = t.files[0]; t.value = ''; fmFile(f); } }); } return b; }
 function openFood(o){
   o = o || {}; FM = {stage:o.stage || 'search', meal:o.meal || defMeal(), date:isDateKey(o.date) ? o.date : FS.date, q:'', cat:'all', f:null, sv:-1, qty:1, g:100, edit:null, rev:[], busy:false, err:'', img:null, kind:'food'};
-  if (o.edit) fmEdit(o.edit); else renderFM();
+  warmSdk(); if (o.edit) fmEdit(o.edit); else renderFM();
   $(MODAL).classList.add('active'); if (o.mic) setTimeout(micToggle, 200);
   if (FM.stage === 'search') setTimeout(() => { const q = $('nfQ'); if (q && !('ontouchstart' in window)) q.focus(); }, 80);
 }
@@ -11337,7 +11361,7 @@ function reviewLive(){ const b = $(MODAL), on = FM.rev.filter(r => r.on), tot = 
   b.querySelectorAll('.nf-rv').forEach((el, i) => { const r = FM.rev[i]; if (r){ el.classList.toggle('off', !r.on); const s = el.querySelector('.t small'); if (s) s.textContent = `${fmt(r.it.cal)} ${I('kcal')} · ${macroLine(r.it)}${r.est ? ' · ' + I('amount estimated') : ''}`; } }); const ab = b.querySelector('[data-a="addall"]'); if (ab){ ab.disabled = !on.length; ab.textContent = '＋ ' + I('Add') + ' ' + on.length; } }
 function doAdd(items, msg){ const undo = addItems(items, FM.date); closeModal(MODAL); showToast(msg || ('✅ ' + I('Added')), undo); try { buzz(10); } catch(e){} }
 async function fmFile(file){
-  try { const d = await fileToJpeg(file, 1280, .82); FM.img = d.split(',')[1]; FM.file = file; FM.err = ''; } catch(e){ FM.err = I('Could not read that image.'); } renderFM();
+  try { const d = await fileToJpeg(file, 1024, .74); FM.img = d.split(',')[1]; FM.file = file; FM.err = ''; } catch(e){ FM.err = I('Could not read that image.'); } renderFM();
 }
 async function fmAnalyze(){
   if (FM.busy) return; const st = FM.stage; FM.err = ''; FM.unk = []; FM.note = ''; FM.ocr = false;
@@ -12171,7 +12195,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v131';
+const APP_VER = 'tracky-v132';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
