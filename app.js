@@ -5074,7 +5074,7 @@ function drawHero(cv, st, pump, rk, t, flash){
     limb([hip, kn, an], [thR * .93, caR * .95], [skin, skin]); limb([[sg * .85, 3.1, 0], [sg * .9, 2.3, .05]], [thR * 1.1], [out], .2);
     if (s >= 2.5) ell(sg * .88, 1.3, -.2, caR * .9, .5, caR * .8, skin, .1);
     ell(sg * .92, .3, .4, .55, .32, .8, shoe); ell(sg * .92, .5, .78, .42, .2, .3, col, .25); });
-  ell(0, 3.45, 0, 1.45 + .1 * g, .85, 1, out, .1); ell(0, 3.85, 0, 1.4 + .1 * g, .2, 1, '#2b2b36', .3); ell(0, 3.85, 1.0, .26, .2, .08, '#f5c518', .8); if (GI >= 5) ell(0, 3.85, 1.06, .36, .28, .05, hx(col, .3), .85);
+  ell(0, 3.45, 0, 1.45 + .1 * g, .85, 1, out, .1); ell(0, 3.85, 0, 1.4 + .1 * g, .2, 1, '#2b2b36', .3); ell(0, 3.85, 1.0, .26, .2, .08, '#f5c518', .8); if (GI >= 5) ell(0, 3.85, 1.06, .36, .28, .05, hx(col, .3), .85); if (cfg.acc2 === 'belt' || cfg.acc === 'belt'){ ell(0, 4.0, 0, 1.55 + .12 * g, .5, 1.1, '#7c4a21', .2); ell(0, 4.0, 1.06 + .1 * g, .32, .3, .08, '#d1d5db', .8); }
   /* torso: V-shape */
   ell(0, 4.45, 0, 1.05 + .08 * g, .9, .78, tcol); ell(0, 5.75, 0, 1.5 + .6 * g + .3 * dv('chest'), 1.2 * (1 + breath), .95 + .15 * g + .1 * dv('chest'), tcol, .05);
   if (dv('back') > .05) [-1, 1].forEach(sg => ell(sg * (1.45 + .35 * g + .45 * dv('back')), 5.2, -.55, .4 + .35 * dv('back'), 1.0 + .3 * dv('back'), .45, tcol, -.3));
@@ -5097,6 +5097,7 @@ function drawHero(cv, st, pump, rk, t, flash){
     if (GI >= 1) ell(E[0] + (Hd[0] - E[0]) * .5, E[1] + (Hd[1] - E[1]) * .5, E[2] + (Hd[2] - E[2]) * .5, fR * 1.12, fR * .62, fR * 1.12, hx(col, .08), .38);
     if (GI >= 2){ ell(S[0] + sg * .12, S[1] + .38, S[2], .8 + .38 * g + .14 * dv('shoulders'), .5, .74 + .3 * g, hx(col, -.05), .55); ell(S[0] + sg * .12, S[1] + .6, S[2] + .08, .52, .2, .5, hx(col, .3), .62); }
     if (GI >= 4) ell(Hd[0], Hd[1], Hd[2], hr * 1.3, hr * 1.2, hr * 1.3, hx(col, -.12), .45);
+    if (cfg.acc === 'wraps' || cfg.acc2 === 'wraps') ell(E[0] + (Hd[0] - E[0]) * .86, E[1] + (Hd[1] - E[1]) * .86, E[2] + (Hd[2] - E[2]) * .86, fR * 1.1, fR * .5, fR * 1.1, '#e11d48', .5);
     if (GI >= 5) cap([S[0] + sg * .3, S[1] + .7, S[2]], [S[0] + sg * .62, S[1] + 1.8, S[2] - .1], .24, .03, hx(col, .25), .7); });
   /* head: big, friendly */
   const hy = 8.2, hp = tr(0, hy, 0); ell(0, hy, 0, 1.62, 1.5, 1.5, skin, .2); [-1, 1].forEach(sg => ell(sg * 1.58, hy - .1, 0, .26, .4, .2, skin, 0));
@@ -5107,6 +5108,9 @@ function drawHero(cv, st, pump, rk, t, flash){
     if (hs === 'long'){ ell(0, 7.3, -.95, 1.45, 1.9, .7, hair, -.1); [-1, 1].forEach(sg => ell(sg * 1.5, 7.7, -.1, .32, 1.1, .5, hair, .1)); }
     if (hs === 'afro') ell(0, 9.2, -.2, 2.15, 1.95, 2, hair, .1); }
   if (cfg.acc === 'band') ell(0, 8.95, 0, 1.64, .22, 1.58, col, .5);
+  if (cfg.acc === 'cap'){ const cc = cfg.outHex || '#d62828'; ell(0, 9.05, -.05, 1.7, .85, 1.62, cc, .55); ell(0, 8.88, -1.75, .9, .14, .7, hx(cc, -.18), .4); }
+  if (cfg.acc === 'phones'){ [-1, 1].forEach(sg => { cap([sg * 1.6, 8.6, 0], [sg * 1.3, 9.6, 0], .12, .12, '#1f2937', .6); cap([sg * 1.3, 9.6, 0], [sg * .55, 10.05, 0], .12, .12, '#1f2937', .6); ell(sg * 1.8, 8.2, 0, .42, .62, .5, cfg.outHex || '#334155', .7); }); cap([-.55, 10.05, 0], [.55, 10.05, 0], .12, .12, '#1f2937', .6); }
+  if (cfg.acc2 === 'towel'){ ell(0, 6.75, .02, 1.45, .3, 1.05, '#f1f5f9', .35); cap([.75, 6.7, 1.0], [.85, 4.7, 1.05], .33, .3, '#e2e8f0', .8); }
   if (cfg.acc === 'horns'){ ell(0, 9.35, -.05, 1.72, .95, 1.66, '#8d97a6', .55); [-1, 1].forEach(sg => cap([sg * 1.45, 9.5, 0], [sg * 2.4, 10.7, 0], .32, .05, '#f3e9cf', .7)); }
   if (cfg.acc === 'wizard'){ ell(0, 9.45, 0, 2.5, .24, 2.4, '#2d2a7a', .6); cap([0, 9.6, 0], [.5, 12, -.2], 1.45, .06, '#3b36a8', .7); ell(0, 9.75, 0, 1.5, .18, 1.45, '#f5c518', .75); }
   if (cfg.acc === 'mask'){ ell(0, 8.95, 0, 1.66, .24, 1.6, '#c0392b', .5); cap([-1.3, 8.9, -.9], [-2.4, 8.1, -1.4], .2, .05, '#c0392b', .3); cap([-1.2, 8.95, -1], [-2.5, 9.2, -1.5], .2, .05, '#c0392b', .3); }
@@ -10159,6 +10163,16 @@ function dsIcons(){
     t_god: u => P([.9, 0, -.55, 0], [.9, 0, -.55, 0], {pump:.2, yaw:.1, mouth:2, dy:.25 + S(u * 3) * .1}),
     t_clap: u => { const k = A(S(u * 7)); return P([1.0 + k * .4, .6, 1.5, 1.0 + k * .4], [1.0 + k * .4, .6, 1.5, 1.0 + k * .4], {mouth:2, pump:.12}); }
   };
+  /* v129: gym poses (arms: [upperSwing, upperPitch, foreSwing, forePitch]) */
+  Object.assign(CP, {
+    g_curl: u => { const k = (S(u * 5) + 1) / 2, k2 = 1 - k; return P([.25, .1, .15, .15 + 2.2 * k], [.25, .1, .15, .15 + 2.2 * k2], {mouth:k > .8 || k2 > .8 ? 2 : 1, pump:.12 + .08 * A(S(u * 5)), dy:A(S(u * 5)) * .04}); },
+    g_press: u => { const k = (1 - Math.cos(u * 3.2)) / 2; return P([1.3 + 1.5 * k, 0, 2.9 + .25 * k, 0], [1.3 + 1.5 * k, 0, 2.9 + .25 * k, 0], {mouth:k > .7 ? 2 : 1, pump:.05 + .12 * k, dy:k * .12}); },
+    g_jab: u => { const a = (S(u * 8) + 1) / 2, b = 1 - a; return P([.5 - .5 * a, .9 + .65 * a, .4 - .4 * a, 2.0 - .45 * a], [.5 - .5 * b, .9 + .65 * b, .4 - .4 * b, 2.0 - .45 * b], {yaw:-.3 + (a - b) * .25, mouth:2, dy:A(S(u * 8)) * .08}); },
+    g_sprint: u => { const w = S(u * 9); return P([.1, w * .9, .1, 1.5 + w * .15], [.1, -w * .9, .1, 1.5 - w * .15], {yaw:.1, mouth:2, dy:A(S(u * 9)) * .3}); },
+    g_pose: u => P([1.45, .15, 3.2, .2], [1.45, .15, 3.2, .2], {mouth:2, pump:.2 + .04 * S(u * 6), yaw:S(u * 1.4) * .25}),
+    g_lat: u => P([.95, .15, .75, .1], [.95, .15, .75, .1], {mouth:2, pump:.24, yaw:S(u * 2) * .18}),
+    g_stretch: u => P([2.9, 0, 3.05, 0], [2.9, 0, 3.05, 0], {mouth:1, pump:.02, dy:.08 + S(u * 2) * .06, yaw:S(u * 1.2) * .3})
+  });
   const _pf = poseFor; poseFor = function(id, u){ if (id === 'flex') id = charFlexId(); const q = CP[id]; return q ? q(u) : _pf(id, u); };
 
   const CLASSIC_EM = [['wave', 'Wave', '👋', 1], ['pump', 'Fist Pump', '✊', 5], ['flex', 'Flex', '💪', 10], ['dance', 'Dance', '🕺', 15], ['victory', 'Victory', '🏆', 20], ['hero', 'Hero Pose', '🦸', 30]];
@@ -10193,6 +10207,21 @@ function dsIcons(){
       ch_cosmic:  mk('Cosmic Legend', 0, '🌌', {skinHex:'#7c5cff', hair:'bald', outHex:'#251b5c', acc:'crown', acc2:'cape', aura:true, anim:'flex', sz:1.2}, '#7c5cff', '#251b5c', '#251b5c', {rk:6}, 'Beyond the ranks'),
       ch_mike:    mk('Iron Mike', 1800, '🦍', {skin:3, hair:'bald', outHex:'#14141a', acc:'none', anim:'flex', sz:3.6}, '#8d5524', '#14141a', '#14141a', null, 'Real bodybuilder'),
       ch_frost:   mk('Frost Giant', 2200, '🧊', {skinHex:'#a8d8f0', hair:'long', hairCol:5, outHex:'#2b6cb0', acc:'horns', aura:true, sz:1.6}, '#a8d8f0', '#e6e6e6', '#2b6cb0', null, 'Cold and huge')
+    });
+  }
+  /* v129: gym-themed characters */
+  {
+    const em = (...l) => l.map(x => [x[0], x[1], x[2]]);
+    const mg = (name, price, e, cfg, sk, hr, ot, need, desc, ems, att, win, flex) => ({name, price, e, cfg:Object.assign({aura:false, anim:'breathe', sz:0}, cfg), flex:flex || 'g_pose', att:att || 'pump', win:win || 'victory', em:ems, sk, hr, ot, ac:cfg.acc || 'none', need, desc});
+    Object.assign(CHARS, {
+      ch_rat:    mg('Gym Rat', 400, '🎧', {skin:1, hair:'short', hairCol:1, outHex:'#334155', acc:'phones', sz:.6}, '#e0ac69', '#2b2b2b', '#334155', null, 'Headphones in, world out', em(['g_curl', 'Bicep Curl', '💪'], ['g_press', 'Overhead Press', '🏋️'], ['pump', 'Fist Pump', '✊'], ['g_pose', 'Front Double Biceps', '🔥'])),
+      ch_lifter: mg('Iron Lifter', 0, '🏋️', {skin:0, hair:'bald', outHex:'#111827', acc:'wraps', acc2:'belt', sz:3}, '#f1c7a0', '#2b2b2b', '#111827', {prs:10}, 'Powerlifter, belt and wraps', em(['g_press', 'Heavy Press', '🏋️'], ['g_pose', 'Front Double Biceps', '🔥'], ['g_lat', 'Lat Spread', '🦅'], ['pump', 'Fist Pump', '✊'])),
+      ch_runner: mg('Sprint Lina', 0, '🏃', {skin:2, hair:'long', hairCol:3, outHex:'#0ea5e9', acc:'band', anim:'bounce', sz:.2}, '#c68642', '#e63946', '#0ea5e9', {weeks:4}, 'Cardio never stops', em(['g_sprint', 'Sprint', '🏃'], ['g_stretch', 'Stretch', '🙆'], ['victory', 'Finish Line', '🏁'], ['dance', 'Cool Down', '🕺']), 'g_sprint', 'victory', 'g_stretch'),
+      ch_boxer:  mg('Champ Rocky', 0, '🥊', {skin:3, hair:'bald', outHex:'#c1121f', acc:'gloves', acc2:'towel', sz:1.8}, '#8d5524', '#14141a', '#c1121f', {sess:50}, 'Shadow boxing every round', em(['g_jab', 'Shadow Box', '🥊'], ['g_pose', 'Champion Pose', '🏆'], ['pump', 'Fist Pump', '✊'], ['g_lat', 'Lat Spread', '🦅']), 'g_jab', 'victory'),
+      ch_coach:  mg('Coach Kareem', 0, '📣', {skin:2, hair:'short', hairCol:0, outHex:'#1d4ed8', acc:'cap', sz:1.2}, '#c68642', '#2b2b2b', '#1d4ed8', {lv:30}, 'Knows your next set', em(['g_curl', 'Show The Curl', '💪'], ['g_press', 'Demo Press', '🏋️'], ['pump', 'Push Harder', '✊'], ['victory', 'Great Job', '🏆'])),
+      ch_cross:  mg('CrossFit Cody', 1400, '🔥', {skin:1, hair:'spiky', hairCol:2, outHex:'#f97316', acc:'wraps', acc2:'towel', sz:2.2}, '#e0ac69', '#e9c46a', '#f97316', null, 'WOD every day', em(['g_press', 'Thruster', '🏋️'], ['g_sprint', 'Burpee Dash', '🏃'], ['g_pose', 'Front Double Biceps', '🔥'], ['pump', 'Fist Pump', '✊'])),
+      ch_yogi:   mg('Zen Yogi', 0, '🧘', {skinHex:'#d9a066', hair:'long', hairCol:1, outHex:'#14b8a6', acc:'band', aura:true, anim:'sway', sz:.1}, '#d9a066', '#2b2b2b', '#14b8a6', {lv:12}, 'Mobility and calm', em(['g_stretch', 'Stretch', '🙆'], ['wave', 'Namaste Wave', '👋'], ['victory', 'Victory', '🏆'], ['dance', 'Flow', '🕺']), 'wave', 'g_stretch', 'g_stretch'),
+      ch_cali:   mg('Calisthenics Cal', 1000, '🤸', {skin:0, hair:'short', hairCol:2, outHex:'#84cc16', acc:'band', acc2:'wraps', anim:'flex', sz:2.6}, '#f1c7a0', '#d4a017', '#84cc16', null, 'Bodyweight only', em(['g_pose', 'Front Double Biceps', '🔥'], ['g_lat', 'Lat Spread', '🦅'], ['g_press', 'Muscle-up Reach', '🏋️'], ['pump', 'Fist Pump', '✊']))
     });
   }
   CHARS.ch_classic.em.forEach(m => m[3] = m[3]); Object.keys(CHARS).forEach(k => { if (k !== 'ch_classic') CHARS[k].em.forEach(m => { m[3] = 1; }); });
@@ -12059,7 +12088,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v128';
+const APP_VER = 'tracky-v129';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
