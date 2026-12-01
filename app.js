@@ -8881,6 +8881,142 @@ function drawQR(cv, text){
   try { const q = QRLIB.make(text), n = q.getModuleCount(), quiet = 4, tot = n + quiet * 2, sc = Math.max(3, Math.floor(560 / tot)); cv.width = cv.height = tot * sc; const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#000';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect((c + quiet) * sc, (r + quiet) * sc, sc, sc); return true; } catch(e){ return false; }
 }
+/* ---------- v134: import my own plan from notes (paste text or a photo) ---------- */
+const PTX = {}; let PTD = null; const ptT = (a, e) => LANG === 'ar' ? a : e;
+const ptNum = s => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g, '.');
+const PT_WU = '(?:kgs?|kilos?|kilograms?|كجم|كيلو|كغم?|كيلوجرام|lbs?|pounds?|باوند)', PT_LB = /lb|pound|باوند/;
+function ptKg(v, unit){ v = +v; if (unit && PT_LB.test(unit)) v = v / 2.2046; return Math.round(v * 2) / 2; }
+function ptLibMap(){
+  if (PTX.map) return PTX.map; const m = new Map();
+  LIB.forEach(l => { if (l.h) return; [l[0], l.ar || '', ...(l.al ? l.al.split(';') : [])].forEach(a => { const k = nzK(a); if (k && !m.has(k)) m.set(k, l[0]); }); });
+  return PTX.map = m;
+}
+function ptMatch(name){   // -> {name, ok}  ok: 2 exact, 1 close, 0 not found (kept as written)
+  const raw = String(name || '').trim(), k = nzK(raw), M = ptLibMap(); if (!k) return {name:raw, ok:0};
+  if (M.has(k)) return {name:M.get(k), ok:2};
+  const k2 = k.replace(/\b(db|dumbbells?|دمبل|دامبل)\b/g, 'dumbbell').replace(/\b(bb|barbell|بار)\b/g, 'barbell').replace(/\s+/g, ' ');
+  if (M.has(k2)) return {name:M.get(k2), ok:2};
+  let best = null, bs = 0;
+  LIB.forEach(l => { if (l.h) return; let sc = 0; try { sc = voiceScore(raw, l[0]); } catch(_){} if (sc > bs){ bs = sc; best = l; } });
+  if (best && bs >= 10) return {name:best[0], ok:1};
+  const cap = raw.replace(/\s+/g, ' ').replace(/^./, c => c.toUpperCase()).slice(0, 60);
+  return {name:cap, ok:0};
+}
+function ptLine(s){   // one exercise line -> {name, sets, reps, weight} | null
+  let t = ptNum(s).replace(/[×✕✖*]/g, 'x').replace(/[،؛]/g, ',').replace(/(\d)\s*X\s*(?=\d)/g, '$1x').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^[\s\-–—•·▪●○◦*]+/, '').replace(/^\d{1,2}\s*[.)]\s+(?=\D)/, '').replace(/^\(?[a-zA-Z]\)\s+/, '').trim();
+  if (!t) return null; let work = ' ' + t + ' ', sets = null, reps = null, weight = null, unit = null, per = null;
+  const cut = re => { const m = re.exec(work); if (m) work = work.slice(0, m.index) + ' ' + work.slice(m.index + m[0].length); return m; };
+  const WU = PT_WU, N = '(\\d+(?:\\.\\d+)?)', RG = '(\\d+(?:\\s*(?:-|–|—|to|الي|إلى)\\s*\\d+)?)';
+  let m;
+  const pairRe = new RegExp(N + '\\s*(' + WU + ')?\\s*x\\s*(\\d+)(?!\\s*(?:x|\\d))', 'gi'), pairs = []; let pm;
+  const pairSrc = work; while ((pm = pairRe.exec(pairSrc))) pairs.push({w:+pm[1], u:pm[2], r:+pm[3], idx:pm.index, len:pm[0].length});
+  if ((m = cut(new RegExp(N + '\\s*(' + WU + ')\\s*x\\s*(\\d+)\\s*x\\s*(\\d+)', 'i')))){ weight = +m[1]; unit = m[2]; reps = m[3]; sets = +m[4]; }
+  else if ((m = cut(new RegExp(N + '\\s*x\\s*' + RG + '\\s*x\\s*' + N + '\\s*(' + WU + ')', 'i')))){ sets = +m[1]; reps = m[2]; weight = +m[3]; unit = m[4]; }
+  else if (pairs.length >= 2 && pairs.every(p => p.u || p.w > 12)){
+    per = pairs; pairs.slice().sort((a, b) => b.idx - a.idx).forEach(p => { work = work.slice(0, p.idx) + ' ' + work.slice(p.idx + p.len); });
+    const top = pairs.reduce((a, b) => b.w >= a.w ? b : a); weight = top.w; unit = (pairs.find(p => p.u) || {}).u; reps = String(top.r); sets = pairs.length;
+  }
+  else if ((m = cut(new RegExp(N + '\\s*(' + WU + ')\\s*x\\s*(\\d+)', 'i')))){ weight = +m[1]; unit = m[2]; reps = m[3]; }
+  else if ((m = cut(new RegExp('(\\d+)\\s*x\\s*' + RG + '(?!\\d)', 'i')))){ sets = +m[1]; reps = m[2]; }
+  else if ((m = cut(new RegExp('(\\d+)\\s*(?:sets?|سيتات?|مجموعات?|مجموعه)\\s*(?:of|x|من|في|ب)?\\s*' + RG, 'i')))){ sets = +m[1]; reps = m[2]; }
+  if (reps !== null) reps = String(reps).replace(/\s*(?:to|الي|إلى|—|–)\s*/i, '-').replace(/\s+/g, '');
+  if (sets === null && (m = cut(/(\d+)\s*(?:sets?|سيتات?|مجموعات?|مجموعه)/i))) sets = +m[1];
+  if (reps === null && (m = cut(new RegExp(RG + '\\s*(?:reps?|rep|تكرار(?:ات)?|ريب(?:س)?|عده|عدات|مره|مرات)', 'i')))) reps = m[1].replace(/\s*(?:to|الي|إلى|—|–)\s*/i, '-').replace(/\s+/g, '');
+  if (weight === null && (m = cut(new RegExp(N + '\\s*(' + WU + ')', 'i')))){ weight = +m[1]; unit = m[2]; }
+  if (weight === null && (m = cut(new RegExp('(?:@|at|with|على|بوزن|وزن|weight)\\s*' + N, 'i')))) weight = +m[1];
+  let left = (work.match(/(?<![\w.])\d+(?:\.\d+)?(?![\w])/g) || []).map(Number);
+  if (left.length){
+    const take = () => { const v = left.shift(); work = work.replace(new RegExp('(?<![\\w.])' + v + '(?![\\w])'), ' '); return v; };
+    if (sets === null && reps === null && weight === null && left.length >= 3){ sets = take(); reps = String(take()); weight = take(); }
+    else if (sets === null && reps === null && weight === null && left.length === 2){ sets = take(); reps = String(take()); }
+    else if (sets === null && reps === null && weight === null && left.length === 1){ weight = null; sets = null; reps = String(take()); }
+    else if (weight === null && left.length >= 1 && (sets !== null || reps !== null)) weight = take();
+    else if (reps === null && left.length >= 1 && weight !== null && sets !== null) reps = String(take());
+  }
+  let name = work.replace(/[()\[\]{}]/g, ' ').replace(/\b(?:x|kg|kgs|lbs?|reps?|sets?|of|at|with|@)\b/gi, ' ').replace(/(?:كجم|كيلو|تكرار(?:ات)?|سيتات?|مجموعات?)/g, ' ').replace(/[:=,;|/\\\-–—_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!name || !/[\p{L}]/u.test(name)) return null;
+  if (sets === null && reps === null && weight === null) return {name, sets:3, reps:'10', weight:0, bare:true};
+  sets = Math.min(20, Math.max(1, Math.round(sets || 3)));
+  return {name, sets, reps:reps ? String(reps).slice(0, 12) : '10', weight:weight === null ? 0 : Math.min(1000, Math.max(0, ptKg(weight, unit))), per:per ? per.length : 0};
+}
+function ptParse(text){
+  const days = []; let cur = null, prevBlank = true; const lines = String(text || '').split(/\r?\n/);
+  const DAYKW = /^\s*(?:day|week|session|workout|يوم|اليوم|تمرين|جلسه|جلسة|اسبوع|الاسبوع)(?![\p{L}])/iu;
+  const mk = n => { cur = {name:String(n).replace(/[:：\-–—=_*#]+\s*$/g, '').replace(/^[\s#*\-–—=_]+/, '').trim().slice(0, 40) || 'Day ' + (days.length + 1), ex:[]}; days.push(cur); };
+  lines.forEach(raw => {
+    const line = ptNum(raw).replace(/‏|‎/g, '').trim();
+    if (!line){ prevBlank = true; return; }
+    const hasNum = /\d/.test(line), stripped = line.replace(/^[\s\-–—•·▪●○◦*#]+/, '').trim();
+    if (!stripped){ return; }
+    const isHdrKw = DAYKW.test(stripped) && !/\d+\s*x\s*\d+/i.test(stripped) && !new RegExp('\\d\\s*' + PT_WU, 'i').test(stripped);
+    const colon = /[:：]\s*$/.test(stripped) && !hasNum;
+    if (isHdrKw || colon){ mk(stripped.replace(/^\s*(?:day|يوم)\s*\d+\s*[-–—:.]*\s*/iu, m => m.trim().replace(/[-–—:.]+$/, '').trim() + ' ').trim()); prevBlank = false; return; }
+    if (!hasNum){
+      const known = ptMatch(stripped).ok > 0, short = stripped.split(/\s+/).length <= 4 && stripped.length <= 36;
+      if (!(known && cur && !prevBlank) && short && (prevBlank || !cur || !cur.ex.length || /^[A-Z؀-ۿ#*=]/.test(stripped) && !known)){ mk(stripped); prevBlank = false; return; }
+    }
+    const e = ptLine(stripped); prevBlank = false; if (!e){ return; }
+    if (!cur) mk('Day 1');
+    const mt = ptMatch(e.name); cur.ex.push({name:mt.name, ok:mt.ok, sets:e.sets, reps:e.reps, weight:e.weight, raw:e.name, per:e.per || 0});
+  });
+  return days.filter(d => d.ex.length).slice(0, SHARE.maxDays).map(d => Object.assign(d, {ex:d.ex.slice(0, SHARE.maxEx)}));
+}
+const PT_SYS = 'You read a gym workout plan that a person wrote in a notes app (text, or a photo/screenshot of it, Arabic and/or English). Reply with ONLY one JSON object, no markdown: {"days":[{"name":"day name as written","exercises":[{"name":"exercise name in English, standard gym name","sets":number,"reps":"8" or "8-10","weight":number in kg (0 if none)}]}]}. RULES: keep the order and the day names as written; never invent exercises or days; if weights are given per set use the top working set; if a weight is in lb convert to kg; if sets or reps are missing use 3 and "10"; ignore warm-up notes, dates and comments. If nothing is a workout plan return {"days":[]}.';
+async function ptAI(text, img){
+  if (!coachReady()) throw new Error(ptT('وصّل الكوتش الذكي من الإعدادات الأول (مفتاح Gemini).', 'Connect the AI coach in Settings first (Gemini key).'));
+  const prev = window._askTemp, prevG = window._askGen; window._askTemp = .1; window._askGen = {responseMimeType:'application/json', thinkingConfig:{thinkingBudget:0}}; window._askHedge = true;
+  try { const out = await askCoach(PT_SYS, [], text ? 'My plan:\n' + String(text).slice(0, 6000) : 'Read the plan in the photo.', () => {}, 4000, img ? [{t:'Plan photo:', d:img}] : null);
+    const j = jsonOf(out); if (!j || !Array.isArray(j.days)) throw new Error(ptT('مقدرتش أقرا ردّ الذكاء الاصطناعي. جرّب تاني.', 'Could not read the AI answer. Try again.'));
+    return j.days.slice(0, SHARE.maxDays).map(d => ({name:String((d && d.name) || '').slice(0, 40) || 'Day', ex:(Array.isArray(d && d.exercises) ? d.exercises : []).slice(0, SHARE.maxEx).map(x => {
+      const n = String((x && x.name) || '').trim(); if (!n) return null; const mt = ptMatch(n), sets = Math.min(20, Math.max(1, Math.round(+x.sets || 3))), reps = String(x.reps == null || x.reps === '' ? '10' : x.reps).slice(0, 12), w = Math.min(1000, Math.max(0, +x.weight || 0));
+      return {name:mt.name, ok:mt.ok, sets, reps, weight:Math.round(w * 2) / 2, raw:n, per:0}; }).filter(Boolean)})).filter(d => d.ex.length);
+  } finally { window._askTemp = prev === undefined ? null : prev; window._askGen = prevG; window._askHedge = false; }
+}
+function openPlanText(){
+  if (!$('modalPlanTxt')){ document.body.insertAdjacentHTML('beforeend', '<div class="overlay" id="modalPlanTxt"><div class="modal" style="max-height:92vh;overflow-y:auto"></div></div>'); $('modalPlanTxt').addEventListener('click', e => { if (e.target === $('modalPlanTxt')) closeModal('modalPlanTxt'); }); }
+  PTD = null; ptRender(''); $('modalPlanTxt').classList.add('active');
+}
+function ptRender(text, msg){
+  const box = $('modalPlanTxt').firstElementChild, ai = coachReady();
+  if (!PTD){
+    box.innerHTML = `<h2>📝 <span>${ptT('استورد جدولك', 'Import my plan')}</span></h2>
+      <small class="insight2">${ptT('الصق جدولك من النوتس زي ما هو (الأيام والتمارين والأوزان والعدّات)، وأنا أقراه وأعمله جدولك. مثال:', 'Paste your plan from your notes as it is (days, exercises, weights, reps) and I will turn it into your plan. Example:')}</small>
+      <pre class="insight2" style="white-space:pre-wrap;margin:.4rem 0;direction:ltr;text-align:left">Push\nBench press 4x8 60kg\nShoulder press 3x10 30\nPull\nLat pulldown 3 x 12 @ 45</pre>
+      <textarea id="ptIn" class="in" rows="9" placeholder="${ptT('الصق الجدول هنا…', 'Paste your plan here…')}" style="width:100%;direction:auto">${escapeHTML(text || '')}</textarea>
+      ${msg ? `<div class="nf-err">${escapeHTML(msg)}</div>` : ''}
+      <div class="stepacts" style="margin-top:.6rem;justify-content:center;flex-wrap:wrap"><button type="button" id="ptRead">✅ <span>${ptT('اقرا الجدول', 'Read my plan')}</span></button>${ai ? `<button type="button" id="ptAi">🤖 <span>${ptT('اقرا بالذكاء الاصطناعي', 'Read with AI')}</span></button><button type="button" id="ptPhoto">📷 <span>${ptT('من صورة', 'From a photo')}</span></button>` : ''}<button type="button" id="ptNo"><span>${ptT('إلغاء', 'Cancel')}</span></button></div>
+      ${ai ? '' : `<small class="insight2">${ptT('الصور والقراءة الذكية محتاجين الكوتش الذكي متوصّل من الإعدادات.', 'Photos and AI reading need the AI coach connected in Settings.')}</small>`}
+      <input type="file" id="ptFile" accept="image/*" style="display:none">`;
+    const val = () => $('ptIn').value;
+    $('ptRead').onclick = () => { const t = val(); if (!t.trim()) return showToast('⚠️ ' + ptT('الصق الجدول الأول', 'Paste your plan first')); const d = ptParse(t); if (!d.length){ if (ai) return ptBusy(t, null); return ptRender(t, ptT('مقدرتش ألاقي تمارين في النص. اكتب كل تمرين في سطر، مثلًا: بنش 4x8 60 كيلو.', 'Could not find exercises in that text. Write one exercise per line, for example: Bench press 4x8 60kg.')); } PTD = {days:d, text:t, src:'text'}; ptRender(t); };
+    if ($('ptAi')) $('ptAi').onclick = () => { const t = val(); if (!t.trim()) return showToast('⚠️ ' + ptT('الصق الجدول الأول', 'Paste your plan first')); ptBusy(t, null); };
+    if ($('ptPhoto')){ $('ptPhoto').onclick = () => $('ptFile').click(); $('ptFile').onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; try { const u = await fileToJpeg(f, 1600, .8); ptBusy(val(), String(u).split(',')[1]); } catch(_){ showToast('⚠️ ' + ptT('الصورة مش مقروءة', 'Could not read that image')); } }; }
+    $('ptNo').onclick = () => closeModal('modalPlanTxt'); return;
+  }
+  const nE = PTD.days.reduce((a, d) => a + d.ex.length, 0), warn = PTD.days.some(d => d.ex.some(e => !e.ok));
+  box.innerHTML = `<h2>📝 <span>${ptT('راجع جدولك', 'Check your plan')}</span></h2>
+    <small class="insight2">${PTD.days.length} ${ptT('أيام', 'days')} · ${nE} ${ptT('تمرين', 'exercises')}${PTD.src === 'ai' ? ' · 🤖' : ''}. ${ptT('اشطب أي حاجة غلط، وتقدر تعدّل الباقي بعد الاستيراد.', 'Remove anything wrong. You can edit the rest after importing.')}</small>
+    ${warn ? `<small class="insight2">⚠️ ${ptT('التمارين اللي جنبها ⚠️ مش في مكتبة التطبيق، هتتحفظ بالاسم اللي كتبته.', 'Exercises marked ⚠️ are not in the app library; they are kept with the name you wrote.')}</small>` : ''}
+    <div style="margin:.6rem 0">${PTD.days.map((d, di) => `<div class="card" style="padding:.6rem .8rem;margin-bottom:.5rem"><b>${escapeHTML(d.name)}</b>${d.ex.map((e, ei) => `<div class="qrow" style="gap:.4rem"><div class="qtx"><b>${e.ok ? '' : '⚠️ '}${escapeHTML(e.name)}</b><small>${e.sets} × ${escapeHTML(e.reps)} · ${e.weight} kg${e.per ? ' · ' + ptT('أعلى وزن من ' + e.per + ' سيتات', 'top weight of ' + e.per + ' sets') : ''}</small></div><button type="button" class="icon" data-ptdel="${di}.${ei}" aria-label="Remove">✕</button></div>`).join('')}</div>`).join('')}</div>
+    <div class="stepacts" style="justify-content:center;flex-wrap:wrap">${state.days.length ? `<button type="button" id="ptAdd">➕ <span>${ptT('ضيفه لجدولي', 'Add to my plan')}</span></button><button type="button" id="ptRep">♻️ <span>${ptT('استبدل جدولي', 'Replace my plan')}</span></button>` : `<button type="button" id="ptRep">✅ <span>${ptT('استخدمه كجدولي', 'Use as my plan')}</span></button>`}<button type="button" id="ptBack"><span>${ptT('رجوع', 'Back')}</span></button></div>`;
+  box.querySelectorAll('[data-ptdel]').forEach(b => b.onclick = () => { const [di, ei] = b.dataset.ptdel.split('.').map(Number); PTD.days[di].ex.splice(ei, 1); PTD.days = PTD.days.filter(d => d.ex.length); if (!PTD.days.length){ const t = PTD.text; PTD = null; ptRender(t); } else ptRender(PTD.text); });
+  const apply = replace => { const days = PTD.days.map((d, i) => ({id:makeId(), name:d.name, color:COLORS[(replace ? i : state.days.length + i) % COLORS.length], exercises:d.ex.map(e => mEx({name:e.name, sets:e.sets, reps:e.reps, weight:e.weight})).filter(Boolean)})).filter(d => d.exercises.length);
+    const before = JSON.stringify(state.days); state.days = replace ? days : state.days.concat(days); save(); renderAllViews(); closeModal('modalPlanTxt'); PTD = null;
+    showToast('✅ ' + ptT('الجدول اتحفظ', 'Plan imported'), () => { try { state.days = JSON.parse(before); save(); renderAllViews(); } catch(e){} }); };
+  if ($('ptAdd')) $('ptAdd').onclick = () => apply(false);
+  $('ptRep').onclick = async () => { if (state.days.length && !(await showConfirm(ptT('تستبدل جدولك الحالي بالجدول ده؟ تقدر تتراجع علطول بعدها.', 'Replace your current plan with this one? You can undo right after.'), '📝'))) return; apply(true); };
+  $('ptBack').onclick = () => { const t = PTD.text; PTD = null; ptRender(t); };
+}
+async function ptBusy(text, img){
+  const box = $('modalPlanTxt').firstElementChild; box.innerHTML = `<h2>📝 <span>${ptT('بقرا الجدول…', 'Reading your plan…')}</span></h2><div class="nf-busy"><i></i> <span id="ptSec">0s</span></div>`;
+  const t0 = Date.now(), tk = setInterval(() => { const s = $('ptSec'); if (s) s.textContent = Math.round((Date.now() - t0) / 1000) + 's'; }, 1000);
+  try { const d = await ptAI(text, img); if (!d.length){ PTD = null; clearInterval(tk); return ptRender(text, ptT('مالقيتش جدول تمارين. جرّب نص أو صورة أوضح.', 'No workout plan found. Try clearer text or a clearer photo.')); } PTD = {days:d, text:text || '', src:'ai'}; clearInterval(tk); ptRender(text); }
+  catch(e){ clearInterval(tk); PTD = null; ptRender(text, String((e && e.message) || e).slice(0, 200)); }
+}
+window.openPlanText = openPlanText;
+{ const _rbP = renderBuilder; renderBuilder = function(){ _rbP(); const bar = $('genBar'); if (bar && !bar.querySelector('[data-ptx]')) bar.insertAdjacentHTML('afterbegin', '<button type="button" data-ptx="1" onclick="openPlanText()">📝 ' + ptT('استورد جدولك', 'Import my plan') + '</button>'); }; }
+
 async function openShare(focusImport){
   ensureShareModals(); const box = $('modalShare').firstElementChild, nD = state.days.length, nE = state.days.reduce((a, d) => a + d.exercises.length, 0);
   let link = '', qrOk = false;
@@ -9135,6 +9271,23 @@ function voiceWav(chunks, rate){
   for (let i = 0; i < m; i++){ const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.min(n, Math.floor((i + 1) * ratio))); let s = 0, c = 0; for (let j = a; j < b && j < n; j++){ s += all[j]; c++; } const v = Math.max(-1, Math.min(1, (c ? s / c : 0) * gain)); dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
   const u8 = new Uint8Array(buf); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(bin);
 }
+/* hint for the speech engine (the server keeps only the first ~600 chars, so the best part goes first): a sample of how people talk, then words that matter right now */
+function voicePrompt(){
+  const MAX = 580, out = []; let len = 0; const add = x => { x = String(x || '').trim(); if (!x || len + x.length + 2 > MAX) return false; out.push(x); len += x.length + 2; return true; };
+  const seen = new Set(), push = n => { n = String(n || '').trim(); const k = n.toLowerCase(); if (!n || seen.has(k)) return true; seen.add(k); return add(n); };
+  try {
+    if (VT){
+      add('بيضتين وعيش بلدي وكوب لبن. 200 جرام صدور فراخ ورز. whey protein، oats.');
+      (NU.recent || []).slice(0, 12).forEach(k => { const f = FOODS[k] || (NU.custom || {})[k]; if (f){ push(f.ar); push(f.en); } });
+    } else {
+      add('بنش بريس 60 كيلو 8 تكرارات. Lat pulldown 45 kg 10 reps.');
+      const onScreen = [...document.querySelectorAll('#workoutGrid .ex')].map(it => { const d = state.days.find(d => d.id === it.dataset.d), e = d && d.exercises[+it.dataset.i]; return e && e.name; }).filter(Boolean);
+      onScreen.forEach(push);
+      state.days.forEach(d => (d.exercises || []).forEach(e => push(e.name)));
+    }
+  } catch(_){}
+  return out.join(', ');
+}
 async function voiceTranscribe(b64){
   const names = [...new Set(state.days.flatMap(d => (d.exercises || []).map(e => e.name)))].slice(0, 60).join(', ');
   const sys = 'You are a speech-to-text engine for a gym and nutrition app. Output only the exact words spoken, nothing else.';
@@ -9142,7 +9295,7 @@ async function voiceTranscribe(b64){
   const prompt = VT ? common + ' The speech is about food the user ate, a question, or a command for a fitness app.' : common + ' The speech is an exercise name, a weight and reps (sometimes sets). Keep units (kg, reps, sets) as spoken. If the speaker says one of these exercises, even with an Arabic accent or in Arabic letters, write it exactly as listed: ' + names + '.';
   if (APP_CONFIG.coachUrl){ const l2 = String(hint).slice(0, 2).toLowerCase(), food = VT ? 'بيض مسلوق، صدور فراخ، رز أبيض، لبن، زبادي يوناني، whey protein, oats، تونة، ' : '';
     try { const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 25000);
-      const r = await fetch(pushUrl('/stt'), {method:'POST', headers:Object.assign({'Content-Type':'application/json'}, authHdr()), body:JSON.stringify({audio:b64, lang:/^(ar|en|fr)$/.test(l2) ? l2 : '', prompt:food + (names || 'Bench press, Lat pulldown, Squat, Deadlift, Shoulder press') + '، 60 كيلو، 8 تكرارات'}), signal:ctl.signal}); clearTimeout(tm);
+      const r = await fetch(pushUrl('/stt'), {method:'POST', headers:Object.assign({'Content-Type':'application/json'}, authHdr()), body:JSON.stringify({audio:b64, lang:/^(ar|en|fr)$/.test(l2) ? l2 : '', prompt:voicePrompt() || (food + 'Bench press, Lat pulldown, Squat, Deadlift، 60 كيلو، 8 تكرارات')}), signal:ctl.signal}); clearTimeout(tm);
       if (r.ok){ const j = await r.json(); return String(j.text || '').replace(/["“”]/g, '').trim(); }
       if (r.status === 429) throw new Error(LANG === 'ar' ? 'خلصت حد الصوت النهاردة.' : 'Daily voice limit reached.');
     } catch(e){ if (/limit|حد/i.test(String(e.message))) throw e; } }
@@ -12195,7 +12348,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v132';
+const APP_VER = 'tracky-v134';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
