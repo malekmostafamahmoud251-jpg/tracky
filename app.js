@@ -7246,7 +7246,9 @@ function renderJourney(){
 
 /* ---- Friend Duel v2 ---- */
 const duelCfg = () => settings.duel = settings.duel || {};
-function duelMine(){ const w = weekStart(todayKey()); let vol = 0, ses = 0; sessions.forEach(s => { if (weekStart(localKey(s.date)) === w){ vol += s.volume || 0; ses++; } }); const steps = Object.entries(progress.steps || {}).reduce((t, [k, v]) => t + (weekStart(k) === w ? v : 0), 0); return {week:w, steps, vol:Math.round(vol), sessions:ses}; }
+/* fair duel: weekly volume is scaled to a 75 kg body so a lighter friend can compete with a heavier one (turn off in the friends settings) */
+const duelFactor = () => { try { if ((settings.duelShare || {}).fair === false) return 1; return 75 / Math.min(200, Math.max(40, userKg())); } catch(_){ return 1; } };
+function duelMine(){ const w = weekStart(todayKey()); let vol = 0, ses = 0; sessions.forEach(s => { if (weekStart(localKey(s.date)) === w){ vol += s.volume || 0; ses++; } }); const steps = Object.entries(progress.steps || {}).reduce((t, [k, v]) => t + (weekStart(k) === w ? v : 0), 0); return {week:w, steps, vol:Math.round(vol * duelFactor()), sessions:ses}; }
 const duelScore = x => Math.round(((x.vol || 0) / 100 + (x.steps || 0) / 1000 + (x.sessions || 0) * 5) * 10) / 10;
 async function duelApi(path, body, query){ if (!APP_CONFIG.coachUrl) throw new Error('No server is set up'); const r = await fetch(pushUrl('/duel/' + path) + (query || ''), body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {}); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Server error'); return j; }
 let DUEL = null, _dp = 0;
@@ -10656,7 +10658,7 @@ function dsIcons(){
 /* ---------- v24: Friends groups, shared stats and plans, challenges, leaderboards ---------- */
 (function(){
   const FX = {tab:'board', per:'week', met:'score', adding:false, mk:'score', md:7, to:'all', busy:0};
-  const SH = () => { const s = settings.duelShare = settings.duelShare || {}; if (s.stats == null) s.stats = true; if (s.plan == null) s.plan = true; return s; };
+  const SH = () => { const s = settings.duelShare = settings.duelShare || {}; if (s.stats == null) s.stats = true; if (s.plan == null) s.plan = true; if (s.fair == null) s.fair = true; return s; };
   const V2 = () => !!(DUEL && DUEL.v === 2);
   const groups = () => { const d = duelCfg(); d.groups = (d.groups || []).filter(g => g && g.code); if (d.code && !d.groups.some(g => g.code === d.code)) d.groups.push({code:d.code, name:''}); return d.groups; };
   const MET = [['score', 'Points'], ['vol', 'Kg'], ['steps', 'Steps'], ['sessions', 'Sessions']];
@@ -10667,9 +10669,9 @@ function dsIcons(){
   const esc = s => escapeHTML(String(s == null ? '' : s));
 
   /* ---- richer push: daily totals, all-time totals, shared stats and plan ---- */
-  function myDays(){ const o = {}, cut = shiftDays(todayKey(), -120); sessions.forEach(s => { const k = localKey(s.date); if (k < cut) return; const a = o[k] = o[k] || [0, 0, 0]; a[0] += s.volume || 0; a[2]++; });
+  function myDays(){ const o = {}, cut = shiftDays(todayKey(), -120); sessions.forEach(s => { const k = localKey(s.date); if (k < cut) return; const a = o[k] = o[k] || [0, 0, 0]; a[0] += Math.round((s.volume || 0) * duelFactor()); a[2]++; });
     Object.entries(progress.steps || {}).forEach(([k, v]) => { if (k >= cut && v > 0){ const a = o[k] = o[k] || [0, 0, 0]; a[1] += v; } }); Object.values(o).forEach(a => a[0] = Math.round(a[0])); return o; }
-  function myTot(){ let vol = 0; sessions.forEach(s => vol += s.volume || 0); return {vol:Math.round(vol), steps:Object.values(progress.steps || {}).reduce((a, b) => a + (+b || 0), 0), sessions:sessions.length}; }
+  function myTot(){ let vol = 0; sessions.forEach(s => vol += s.volume || 0); return {vol:Math.round(vol * duelFactor()), steps:Object.values(progress.steps || {}).reduce((a, b) => a + (+b || 0), 0), sessions:sessions.length}; }
   function myStats(){ let lv = 0, rank = ''; try { lv = (rpg() || {}).lv || 0; } catch(e){} try { const t = gamesScore().total; let i = GAME_RANKS.length - 1; while (i > 0 && GAME_RANKS[i][0] > t) i--; rank = GAME_RANKS[i][1]; } catch(e){}
     let prs = 0; try { prs = prTotal(); } catch(e){}
     const dn = state.days.length; return {streak:progress.streakDays || 0, lv, rank, prs:typeof prs === 'number' ? prs : 0, goal:String((settings.profile || {}).goal || ''), split:dn ? dn + '-day split' : ''}; }
@@ -10712,11 +10714,16 @@ function dsIcons(){
   }
   function paneChal(){
     const d = duelCfg(), ps = (DUEL.players || []).filter(p => !p.me), ch = DUEL.chal || [], act = ch.filter(c => !c.done), fin = ch.filter(c => c.done).slice(0, 4);
-    const form = FX.adding === 'chal' ? `<div class="fx-form"><div class="gen-l"><span>What counts</span></div><div class="fx-chips">${MET.map(([k, l]) => `<button type="button" class="${FX.mk === k ? 'on' : ''}" data-fx="mk:${k}"><span>${KIND[k]}</span></button>`).join('')}</div>
+    const PRE = [['steps', 3, LANG === 'ar' ? '🚶 سباق الويك إند' : '🚶 Weekend step race'], ['sessions', 7, LANG === 'ar' ? '📅 أسبوع الالتزام' : '📅 Consistency week'], ['vol', 7, LANG === 'ar' ? '🏋️ أسبوع الحديد' : '🏋️ Heavy week'], ['score', 14, LANG === 'ar' ? '🏆 تحدي أسبوعين' : '🏆 Two-week showdown']];
+    const form = FX.adding === 'chal' ? `<div class="fx-form"><div class="gen-l"><span>${LANG === 'ar' ? 'أفكار سريعة' : 'Quick ideas'}</span></div><div class="fx-chips">${PRE.map(([k, n, l]) => `<button type="button" class="${FX.mk === k && FX.md === n ? 'on' : ''}" data-fx="pre:${k}|${n}">${l}</button>`).join('')}</div><div class="gen-l"><span>What counts</span></div><div class="fx-chips">${MET.map(([k, l]) => `<button type="button" class="${FX.mk === k ? 'on' : ''}" data-fx="mk:${k}"><span>${KIND[k]}</span></button>`).join('')}</div>
       <div class="gen-l"><span>Length</span></div><div class="fx-chips">${[3, 7, 14].map(n => `<button type="button" class="${FX.md === n ? 'on' : ''}" data-fx="md:${n}">${n} <span>days</span></button>`).join('')}</div>
       <div class="gen-l"><span>Against</span></div><div class="fx-chips"><button type="button" class="${FX.to === 'all' ? 'on' : ''}" data-fx="to:all"><span>Everyone</span></button>${ps.map(p => `<button type="button" class="${FX.to === p.uid ? 'on' : ''}" data-fx="to:${esc(p.uid)}">${esc(p.name)}</button>`).join('')}</div>
       <div class="stepacts" style="margin-top:.6rem"><button type="button" data-fx="chalgo">⚔️ <span>Start challenge</span></button><button type="button" class="sec" data-fx="chalcancel"><span>Cancel</span></button></div><small class="stepnote"><span>Winner earns +40 GP (up to 3 wins a week).</span></small></div>` : '';
+    const meP = (DUEL.players || []).find(p => p.me), mine = meP ? duelScore(meP.cur || {}) : 0, ar = LANG === 'ar';
+    const ghosts = ps.map(p => ({p, g:duelScore(p.prev || {})})).filter(x => x.g > 0).sort((x, y) => y.g - x.g).slice(0, 5);
+    const ghostHtml = ghosts.length ? `<div class="gen-l"><span>${ar ? '👻 اغلب أشباح الأسبوع اللي فات' : '👻 Beat last week\'s ghosts'}</span></div><small class="insight2">${ar ? 'أسبوعك الحالي قدّام أسبوع كل صديق اللي فات. الشبح مش بيتحرك، يعني تقدر تغلبه في أي وقت.' : 'Your week so far against each friend\'s whole last week. A ghost does not move, so you can beat it any time.'}</small>${ghosts.map(x => { const pc = Math.min(100, Math.round(mine / x.g * 100)), won = mine >= x.g; return `<div class="qrow" style="flex-direction:column;align-items:stretch;gap:.25rem"><div style="display:flex;justify-content:space-between;gap:.5rem"><b>👻 ${escapeHTML(x.p.name || '')}</b><span>${won ? '✅ ' + (ar ? 'غلبته' : 'Beaten') : (ar ? 'فاضل ' : '') + Math.ceil(x.g - mine) + (ar ? ' نقطة' : ' pts to go')}</span></div><div style="height:7px;border-radius:5px;background:var(--border);overflow:hidden"><i style="display:block;height:100%;width:${pc}%;background:${won ? 'var(--ok,#2a9d8f)' : 'var(--accent)'}"></i></div><small class="insight2">${ar ? 'انت' : 'You'} ${Math.round(mine)} · ${ar ? 'الشبح' : 'Ghost'} ${Math.round(x.g)}</small></div>`; }).join('')}` : '';
     return `<div class="stepacts"><button type="button" data-fx="chalnew">⚔️ <span>New challenge</span></button></div>${form}
+      ${ghostHtml}
       ${act.length ? act.map(chalCard).join('') : '<small class="insight2"><span>No active challenges. Start one and push each other.</span></small>'}
       ${fin.length ? '<div class="gen-l"><span>Finished</span></div>' + fin.map(chalCard).join('') : ''}`;
   }
@@ -10735,7 +10742,7 @@ function dsIcons(){
   /* ---- plans ---- */
   function panePlans(){
     const sh = SH(), me = (DUEL.players || []).find(p => p.me), others = (DUEL.players || []).filter(p => !p.me);
-    return `<div class="fx-share"><label><input type="checkbox" data-fx="shs" ${sh.stats ? 'checked' : ''}> <span>Share my stats with the group</span></label><label><input type="checkbox" data-fx="shp" ${sh.plan ? 'checked' : ''}> <span>Share my exercise plan with the group</span></label><label><input type="checkbox" data-fx="shf" ${sh.feed !== false ? 'checked' : ''}> <span>Post my workouts and PRs to the feed</span></label><small class="stepnote"><span>Friends see level, streak and totals. You can turn this off at any time.</span></small></div>
+    return `<div class="fx-share"><label><input type="checkbox" data-fx="shs" ${sh.stats ? 'checked' : ''}> <span>Share my stats with the group</span></label><label><input type="checkbox" data-fx="shp" ${sh.plan ? 'checked' : ''}> <span>Share my exercise plan with the group</span></label><label><input type="checkbox" data-fx="shf" ${sh.feed !== false ? 'checked' : ''}> <span>Post my workouts and PRs to the feed</span></label><label><input type="checkbox" data-fx="shw" ${sh.fair !== false ? 'checked' : ''}> <span>${LANG === 'ar' ? '⚖️ مقارنة عادلة: حجم التمرين بيتعدّل على وزن جسمك (قياس 75 كجم)' : '⚖️ Fair mode: my volume is adjusted to a 75 kg body'}</span></label><small class="stepnote"><span>Friends see level, streak and totals. You can turn this off at any time.</span></small></div>
       ${!V2() ? '<small class="insight2"><span>Plan sharing needs the updated server.</span></small>' : ''}
       ${others.length ? others.map(p => `<div class="qrow"><i>🥊</i><div class="qtx"><b>${esc(p.name)}</b><small>${p.plan ? esc((p.plan.names || []).join(' · ') || (p.plan.n + ' days')) : '<span>No plan shared yet</span>'}</small></div>${p.plan ? `<button type="button" class="sec tiny" data-fx="plan:${esc(p.uid)}">📥 <span>View</span></button>` : ''}</div>`).join('') : '<small class="insight2"><span>Invite friends to see each other\'s plans.</span></small>'}
       ${me && me.plan ? '<small class="stepnote">✅ <span>Your plan is visible to the group.</span></small>' : ''}`;
@@ -10861,6 +10868,7 @@ function dsIcons(){
     else if (a === 'gadd'){ FX.adding = FX.adding === 'grp' ? false : 'grp'; renderDuel(); }
     else if (a === 'gnew') addGroup('new'); else if (a === 'gjoin') addGroup('join');
     else if (a === 'per'){ FX.per = v; renderDuel(); } else if (a === 'met'){ FX.met = v; renderDuel(); }
+    else if (a === 'pre'){ const [k, n] = String(v).split('|'); FX.mk = k; FX.md = +n; renderDuel(); }
     else if (a === 'mk'){ FX.mk = v; renderDuel(); } else if (a === 'md'){ FX.md = +v; renderDuel(); } else if (a === 'to'){ FX.to = v; renderDuel(); }
     else if (a === 'chalnew'){ FX.adding = 'chal'; renderDuel(); } else if (a === 'chalcancel'){ FX.adding = false; renderDuel(); }
     else if (a === 'chalto'){ $('modalFx').classList.remove('active'); FX.tab = 'chal'; FX.adding = 'chal'; FX.to = v; renderDuel(); }
@@ -10873,9 +10881,9 @@ function dsIcons(){
     else if (a === 'close') $('modalFx').classList.remove('active');
     else if (a === 'nudge'){ const [to, em] = v.split(':'), d = duelCfg(); try { await duelApi('nudge', {code:d.code, uid:d.uid, to, emoji:em}); showToast(em + ' sent'); } catch(x){ showToast('⚠️ ' + (x.message || x)); } }
     else if (a === 'plan'){ const d = duelCfg(); try { const j = await duelApi('plan', null, '?code=' + encodeURIComponent(d.code) + '&uid=' + encodeURIComponent(d.uid) + '&of=' + encodeURIComponent(v)); $('modalFx').classList.remove('active'); previewImport('#plan=' + j.code); } catch(x){ showToast('⚠️ ' + (x.message || x)); } }
-    else if (a === 'shs' || a === 'shp' || a === 'shf'){ SH()[a === 'shs' ? 'stats' : a === 'shf' ? 'feed' : 'plan'] = t.checked; save(); _lp = 0; duelPush(true); }
+    else if (a === 'shs' || a === 'shp' || a === 'shf' || a === 'shw'){ SH()[a === 'shs' ? 'stats' : a === 'shf' ? 'feed' : a === 'shw' ? 'fair' : 'plan'] = t.checked; save(); _lp = 0; duelPush(true); }
   }, true);
-  document.addEventListener('change', e => { const t = e.target.closest && e.target.closest('input[data-fx="shs"],input[data-fx="shp"],input[data-fx="shf"]'); if (!t) return; SH()[t.dataset.fx === 'shs' ? 'stats' : t.dataset.fx === 'shf' ? 'feed' : 'plan'] = t.checked; save(); _lp = 0; duelPush(true); });
+  document.addEventListener('change', e => { const t = e.target.closest && e.target.closest('input[data-fx="shs"],input[data-fx="shp"],input[data-fx="shf"],input[data-fx="shw"]'); if (!t) return; SH()[t.dataset.fx === 'shs' ? 'stats' : t.dataset.fx === 'shf' ? 'feed' : t.dataset.fx === 'shw' ? 'fair' : 'plan'] = t.checked; save(); _lp = 0; duelPush(true); });
   /* a plan or workout changed: refresh what friends see */
   { const _r2 = renderDuel; renderDuel = function(){ const i = $('fxIn'), v = i ? i.value : '', f = i && document.activeElement === i; _r2.apply(this, arguments); const j = $('fxIn'); if (j){ j.value = v; if (f) j.focus(); } try { paintLive(); } catch(e){} }; }
   try { renderDuel(); } catch(e){}
@@ -12387,7 +12395,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v135';
+const APP_VER = 'tracky-v138';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
