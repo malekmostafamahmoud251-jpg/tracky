@@ -3830,7 +3830,7 @@ function exMatch(l, q){
   return tr(MUSCLES[l[1]]).toLowerCase().includes(q) || l[3].toLowerCase() === q;
 }
 function exRow(l, q, have, i){ const hv = have.has(l[0].toLowerCase());
-  return `<button type="button" class="xrow${hv ? ' have' : ''}" data-n="${escapeHTML(l[0])}" style="--i:${Math.min(i, 9)}"><span class="xic" style="--c:${MCOL[l[1]]}">${MABB[l[1]]}</span><span class="xnm"><b>${LANG === 'ar' && l.ar ? escapeHTML(l.ar) : exHl(l[0], q)}</b><small>${LANG === 'ar' && l.ar ? escapeHTML(l[0]) + ' · ' : ''}${escapeHTML(tr(MUSCLES[l[1]]))} · ${EQ_ICON[l[3]]} ${escapeHTML(tr(l[3]))}${l[2] ? ' · 🏠' : ''}</small></span><span class="xgo">${hv ? '✓' : '＋'}</span></button>`; }
+  return `<button type="button" class="xrow${hv ? ' have' : ''}" data-n="${escapeHTML(l[0])}" style="--i:${Math.min(i, 9)}"><span class="xic" style="--c:${MCOL[l[1]]}">${MABB[l[1]]}</span><span class="xnm"><b>${LANG === 'ar' && l.ar ? escapeHTML(l.ar) : exHl(l[0], q)}</b><small>${LANG === 'ar' && l.ar ? escapeHTML(l[0]) + ' · ' : ''}${escapeHTML(tr(MUSCLES[l[1]]))} · ${EQ_ICON[l[3]]} ${escapeHTML(tr(l[3]))}${l[2] ? ' · 🏠' : ''}${l.my ? ' · ⭐' : ''}</small></span><span class="xgo">${hv ? '✓' : '＋'}</span></button>`; }
 function exRecent(have, skip){
   const out = [], seen = new Set(skip.map(l => l[0]));
   for (let i = sessions.length - 1; i >= 0 && out.length < 4; i--) (sessions[i].exercises || []).forEach(e => { const l = LIB.find(x => x[0].toLowerCase() === String(e.name).trim().toLowerCase()); if (l && !seen.has(l[0]) && !have.has(l[0].toLowerCase()) && out.length < 4){ seen.add(l[0]); out.push(l); } });
@@ -9017,6 +9017,44 @@ async function ptBusy(text, img){
 window.openPlanText = openPlanText;
 { const _rbP = renderBuilder; renderBuilder = function(){ _rbP(); const bar = $('genBar'); if (bar && !bar.querySelector('[data-ptx]')) bar.insertAdjacentHTML('afterbegin', '<button type="button" data-ptx="1" onclick="openPlanText()">📝 ' + ptT('استورد جدولك', 'Import my plan') + '</button>'); }; }
 
+/* ---------- v135: exercises the user types that are not in the library join the library by themselves ---------- */
+const MYX_DEF = {chest:'Barbell', back:'Cable', shoulders:'Dumbbell', arms:'Dumbbell', legs:'Barbell', glutes:'Barbell', core:'Bodyweight'}, MYX_FINE = {chest:'ch', back:'ba', shoulders:'sd', arms:'bi', legs:'qu', glutes:'gl', core:'ab'}, MYX_EQ = ['Barbell', 'Dumbbell', 'Machine', 'Cable', 'Bodyweight', 'Kettlebell', 'Band'];
+const myxKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9؀-ۿ]/g, '');
+function myxEq(name){ const t = String(name).toLowerCase(); return /barbell|\bbb\b|بار\b|smith|ez/.test(t) ? 'Barbell' : /dumbbell|\bdb\b|دمبل|دامبل/.test(t) ? 'Dumbbell' : /cable|كابل|pulldown|pushdown|بلي/.test(t) ? 'Cable' : /machine|ماكينه|ماكينة|leg press|pec deck|hack/.test(t) ? 'Machine' : /kettlebell|كيتل/.test(t) ? 'Kettlebell' : /band|استك|مطاط/.test(t) ? 'Band' : /push-?up|pull-?up|dip|plank|crunch|sit-?up|burpee|ضغط|عقله/.test(t) ? 'Bodyweight' : null; }
+function myxCoarse(name){
+  const k = myxKey(name), cm = settings.customMu && settings.customMu[k]; if (cm && cm.length) return MV_COARSE[cm[0]] || null;
+  try { const r = mvOf(name); if (r && r.d && r.d.length) return MV_COARSE[r.d[0]] || null; } catch(_){} return null;
+}
+function myxAdd(n, m, e, ar){   // put one exercise into LIB (no duplicates)
+  if (!n || !MCOL[m]) return null; const k = nzK(n); if (!k || LIB.some(l => nzK(l[0]) === k)) return null;
+  const x = [n, m, 0, MYX_EQ.includes(e) ? e : 'Bodyweight']; x.ar = ar || ''; x.al = ''; x.my = 1; x.nk = nzK(n) + ' ' + nzK(ar || ''); LIB.push(x);
+  try { EXM.set(n.trim().toLowerCase(), x); } catch(_){} try { _CANON = null; } catch(_){} PTX.map = null; return x;
+}
+function myxApply(){ const M = settings.myEx || {}; Object.keys(M).forEach(k => { const o = M[k]; if (o && o.n) myxAdd(o.n, o.m, o.e, o.a); }); }
+let MYX_BUSY = false, MYX_SIG = '';
+async function myxLearn(){
+  if (MYX_BUSY) return; settings.myEx = settings.myEx || {}; settings.myExTry = settings.myExTry || {};
+  const names = []; state.days.forEach(d => (d.exercises || []).forEach(e => { const n = String(e.name || '').trim(); if (n.length >= 2 && n.length <= 60 && !names.includes(n)) names.push(n); }));
+  const todo = names.filter(n => { const k = myxKey(n); return k && !settings.myEx[k] && ptMatch(n).ok !== 2 && !LIB.some(l => nzK(l[0]) === nzK(n)); });
+  if (!todo.length) return; MYX_BUSY = true; const added = [];
+  try {
+    const rest = [];
+    todo.forEach(n => { const m = myxCoarse(n); if (m){ const k = myxKey(n); settings.myEx[k] = {n, m, e:myxEq(n) || MYX_DEF[m], a:''}; if (myxAdd(n, m, settings.myEx[k].e, '')) added.push(n); } else rest.push(n); });
+    const ask = rest.filter(n => Date.now() - (settings.myExTry[myxKey(n)] || 0) > 864e5).slice(0, 12);
+    if (ask.length && coachReady()){
+      const prev = window._askTemp, prevG = window._askGen; window._askTemp = .1; window._askGen = {responseMimeType:'application/json', thinkingConfig:{thinkingBudget:0}}; window._askHedge = true;
+      try {
+        ask.forEach(n => { settings.myExTry[myxKey(n)] = Date.now(); });
+        const out = await askCoach('You classify gym exercises for an app library. Reply with ONLY one JSON object, no markdown: {"items":[{"name":"exactly as given","muscle":"chest|back|shoulders|arms|legs|glutes|core","equipment":"Barbell|Dumbbell|Machine|Cable|Bodyweight|Kettlebell|Band","name_ar":"short Arabic gym name"}]}. Use the main muscle trained. If a name is not an exercise, leave it out.', [], 'Exercises: ' + JSON.stringify(ask), () => {}, 1500);
+        const j = jsonOf(out); ((j && j.items) || []).forEach(it => { const n = ask.find(a => a.toLowerCase() === String((it && it.name) || '').trim().toLowerCase()); if (!n || !MCOL[it.muscle]) return; const k = myxKey(n), eq = MYX_EQ.includes(it.equipment) ? it.equipment : (myxEq(n) || MYX_DEF[m]), ar = String(it.name_ar || '').replace(/[<>]/g, '').slice(0, 40);
+          settings.myEx[k] = {n, m:it.muscle, e:eq, a:ar}; settings.customMu = settings.customMu || {}; if (!settings.customMu[k]) settings.customMu[k] = [MYX_FINE[it.muscle]]; try { MV_CACHE.delete(k); } catch(_){} if (myxAdd(n, it.muscle, eq, ar)) added.push(n); });
+      } catch(_){} finally { window._askTemp = prev === undefined ? null : prev; window._askGen = prevG; window._askHedge = false; }
+    }
+    if (added.length){ save(); showToast('📚 ' + (LANG === 'ar' ? 'اتضافت للمكتبة: ' : 'Added to your library: ') + added.slice(0, 3).join('، ') + (added.length > 3 ? ' +' + (added.length - 3) : '')); }
+  } finally { MYX_BUSY = false; }
+}
+{ const _svX = save; save = function(){ const r = _svX.apply(this, arguments); try { const sig = state.days.map(d => (d.exercises || []).map(e => e.name).join('|')).join('#'); if (sig !== MYX_SIG){ MYX_SIG = sig; clearTimeout(window._myxT); window._myxT = setTimeout(() => { try { myxLearn(); } catch(_){} }, 2500); } } catch(_){} return r; }; }
+
 async function openShare(focusImport){
   ensureShareModals(); const box = $('modalShare').firstElementChild, nD = state.days.length, nE = state.days.reduce((a, d) => a + d.exercises.length, 0);
   let link = '', qrOk = false;
@@ -9592,6 +9630,7 @@ function renderTd(){
 
 function rkText(c){ return document.body.classList.contains('dark') ? c : 'color-mix(in srgb,' + c + ' 55%,#000)'; }
 document.querySelector(`.tab[data-tab="${state.days.length ? 'home' : 'builder'}"]`).click();
+try { myxApply(); } catch(e){}
 if (!settings.profileDone) openIntro();
 /* v78: branded welcome screen on every launch, then always land on Home */
 (function(){
@@ -12348,7 +12387,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v134';
+const APP_VER = 'tracky-v135';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
