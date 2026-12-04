@@ -9510,17 +9510,48 @@ async function openScan(){
 
 /* ---------- v17: colors, calories, same-day ghosts, training days ---------- */
 /* ===== colors: accent choice + one hue per section ===== */
-const ACCENTS = {brass:['#8c6615', '#d8ac52', 'Brass'], steel:['#2a63a8', '#6aa6ee', 'Steel'], emerald:['#1f7a52', '#4fd08e', 'Emerald'], crimson:['#b3363f', '#ff7b84', 'Crimson'], violet:['#6b4fd1', '#a58cff', 'Violet'], ember:['#a84a0c', '#ff9a52', 'Ember']};
+const ACCENTS = {brass:['#8c6615', '#d8ac52', 'Brass'], steel:['#2a63a8', '#6aa6ee', 'Steel'], emerald:['#1f7a52', '#4fd08e', 'Emerald'], crimson:['#b3363f', '#ff7b84', 'Crimson'], violet:['#6b4fd1', '#a58cff', 'Violet'], ember:['#a84a0c', '#ff9a52', 'Ember'],
+  teal:['#0f766e', '#2dd4bf', 'Teal'], sky:['#0369a1', '#38bdf8', 'Sky'], indigo:['#4338ca', '#818cf8', 'Indigo'], magenta:['#a21caf', '#e879f9', 'Magenta'], rose:['#be185d', '#f472b6', 'Rose'], lime:['#4d7c0f', '#a3e635', 'Lime'], coral:['#c2410c', '#fb923c', 'Coral'], slate:['#475569', '#94a3b8', 'Slate']};
+/* a free colour: keep its hue, but pull the lightness into a range where text stays readable (dark enough for light mode, bright enough for dark mode) */
+function accHexParts(h){ const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function accFromHex(hex, dark){
+  let [r, g, b] = accHexParts(hex).map(v => v / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, sat = 0, l = (mx + mn) / 2;
+  if (mx !== mn){ const d = mx - mn; sat = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
+  sat = Math.max(.35, sat); l = dark ? Math.max(.62, Math.min(.78, l)) : Math.min(.40, Math.max(.26, l));
+  return `hsl(${Math.round(h)} ${Math.round(sat * 100)}% ${Math.round(l * 100)}%)`;
+}
 function applyAccent(){
-  const a = ACCENTS[settings.accent], dark = document.body.classList.contains('dark');
-  if (a && settings.accent !== 'brass') document.body.style.setProperty('--accent', dark ? a[1] : a[0]); else document.body.style.removeProperty('--accent');
-  document.querySelectorAll('#accRow [data-acc]').forEach(b => b.classList.toggle('on', (settings.accent || 'brass') === b.dataset.acc));
+  const k = settings.accent, dark = document.body.classList.contains('dark'); let c = null;
+  if (k === 'custom' && /^#[0-9a-f]{6}$/i.test(settings.accentHex || '')) c = accFromHex(settings.accentHex, dark);
+  else if (ACCENTS[k] && k !== 'brass') c = dark ? ACCENTS[k][1] : ACCENTS[k][0];
+  if (c) document.body.style.setProperty('--accent', c); else document.body.style.removeProperty('--accent');
+  document.querySelectorAll('#accPop [data-acc]').forEach(b => b.classList.toggle('on', (k || 'brass') === b.dataset.acc));
+  const cu = document.getElementById('accCustom'); if (cu) cu.classList.toggle('on', k === 'custom');
+  const bt = document.getElementById('accBtn'); if (bt) bt.style.setProperty('--cur', c || (dark ? ACCENTS.brass[1] : ACCENTS.brass[0]));
 }
 { const _at = applyTheme; applyTheme = function(){ _at.apply(this, arguments); applyAccent(); }; }
 (function(){
-  const dark = $('darkBtn'); if (!dark || $('accRow')) return;
-  dark.insertAdjacentHTML('afterend', `<div id="accRow" class="accrow" role="group" aria-label="Accent color">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" data-acc="${k}" aria-label="${v[2]}" title="${v[2]}" style="--a:${v[0]};--b:${v[1]}"></button>`).join('')}</div>`);
-  $('accRow').addEventListener('click', e => { const b = e.target.closest('[data-acc]'); if (!b) return; settings.accent = b.dataset.acc; save(); applyAccent(); });
+  const dark = $('darkBtn'); if (!dark || $('accBtn')) return;
+  const ar = () => (typeof LANG !== 'undefined' && LANG === 'ar');
+  const st = document.createElement('style');
+  st.textContent = '.accbtn{width:30px;height:30px;min-height:0!important;padding:0!important;border-radius:50%;margin-inline-start:.5rem;vertical-align:middle;background:conic-gradient(#ef4444,#f59e0b,#84cc16,#10b981,#06b6d4,#6366f1,#d946ef,#ef4444)!important;border:2px solid var(--card)!important;box-shadow:0 0 0 1px var(--border)!important;position:relative}.accbtn:after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--cur,#888);border:2px solid var(--card)}'
+    + '#accPop{position:fixed;z-index:100000;top:calc(58px + env(safe-area-inset-top,0px));inset-inline-end:10px;width:min(300px,calc(100vw - 20px));background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:.8rem;box-shadow:0 18px 40px -12px rgba(0,0,0,.45);display:none}#accPop.open{display:block}'
+    + '#accPop h6{margin:0 0 .6rem;font-size:.85rem;font-weight:800}#accPop .sw{display:grid;grid-template-columns:repeat(5,1fr);gap:.55rem;justify-items:center}'
+    + '#accPop .sw button,#accPop .cu{width:40px;height:40px;min-height:0;padding:0;border-radius:50%;background:var(--a)!important;border:3px solid transparent;box-shadow:0 0 0 1px var(--border)!important;position:relative}body.dark #accPop .sw button{background:var(--b)!important}'
+    + '#accPop .sw button.on,#accPop .cu.on{border-color:var(--text);box-shadow:0 0 0 2px var(--card)!important}'
+    + '#accPop .cu{background:conic-gradient(#ef4444,#f59e0b,#84cc16,#10b981,#06b6d4,#6366f1,#d946ef,#ef4444)!important;overflow:hidden;cursor:pointer;display:block}#accPop .cu input{position:absolute;inset:-6px;width:60px;height:60px;opacity:0;cursor:pointer}'
+    + '#accPop .cap{display:flex;align-items:center;gap:.6rem;margin-top:.8rem;font-size:.78rem;font-weight:700;color:var(--sub)}';
+  document.head.appendChild(st);
+  dark.insertAdjacentHTML('afterend', `<button type="button" id="accBtn" class="accbtn" aria-label="Colors" title="Colors"></button>`);
+  const pop = document.createElement('div'); pop.id = 'accPop'; pop.setAttribute('role', 'dialog');
+  pop.innerHTML = `<h6></h6><div class="sw">${Object.entries(ACCENTS).map(([k, v]) => `<button type="button" data-acc="${k}" aria-label="${v[2]}" title="${v[2]}" style="--a:${v[0]};--b:${v[1]}"></button>`).join('')}<label class="cu" id="accCustom" title="Custom"><input type="color" id="accPick" value="${settings.accentHex || '#6d5dfc'}"></label></div><div class="cap"></div>`;
+  document.body.appendChild(pop);
+  const lab = () => { pop.querySelector('h6').textContent = ar() ? 'لون التطبيق' : 'App color'; pop.querySelector('.cap').textContent = ar() ? 'الدايرة الملوّنة: اختار أي لون تحبه' : 'Rainbow circle: pick any color you like'; $('accBtn').title = ar() ? 'الألوان' : 'Colors'; };
+  $('accBtn').addEventListener('click', e => { e.stopPropagation(); lab(); const o = pop.classList.toggle('open'); if (o){ const r = $('accBtn').getBoundingClientRect(), w = Math.min(300, innerWidth - 20); pop.style.insetInlineEnd = 'auto'; pop.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.left + r.width / 2 - w / 2)) + 'px'; pop.style.top = Math.min(innerHeight - 330, r.bottom + 8) + 'px'; } });
+  document.addEventListener('click', e => { if (pop.classList.contains('open') && !pop.contains(e.target) && e.target !== $('accBtn')) pop.classList.remove('open'); });
+  pop.addEventListener('click', e => { const b = e.target.closest('[data-acc]'); if (!b) return; settings.accent = b.dataset.acc; save(); applyAccent(); });
+  $('accPick').addEventListener('input', e => { settings.accent = 'custom'; settings.accentHex = e.target.value; applyAccent(); });
+  $('accPick').addEventListener('change', e => { settings.accent = 'custom'; settings.accentHex = e.target.value; save(); applyAccent(); });
   applyAccent();
 })();
 COLORS.push('#e9c46a', '#4cc9f0', '#8ac926', '#ff6b35');
@@ -12397,7 +12428,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v139';
+const APP_VER = 'tracky-v140';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
