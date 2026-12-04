@@ -3836,6 +3836,28 @@ function exRecent(have, skip){
   for (let i = sessions.length - 1; i >= 0 && out.length < 4; i--) (sessions[i].exercises || []).forEach(e => { const l = LIB.find(x => x[0].toLowerCase() === String(e.name).trim().toLowerCase()); if (l && !seen.has(l[0]) && !have.has(l[0].toLowerCase()) && out.length < 4){ seen.add(l[0]); out.push(l); } });
   return out;
 }
+/* v141: typo-tolerant exercise search (only used when the normal search finds almost nothing) */
+const edDist = (a, b, max) => {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  const m = a.length, n = b.length; let pp = null, p = Array.from({length:n + 1}, (_, j) => j);
+  for (let i = 1; i <= m; i++){ const c = [i]; let lo = i;
+    for (let j = 1; j <= n; j++){ let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, pp[j - 2] + 1); c[j] = v; if (v < lo) lo = v; }
+    if (lo > max) return max + 1; pp = p; p = c; }
+  return p[n];
+};
+function exFuzzy(q, skip){
+  const qt = nzK(q).split(' ').filter(t => t.length >= 3); if (!qt.length) return [];
+  const out = [];
+  LIB.forEach(l => {
+    if (l.h || skip.has(l) || (EX_M !== 'all' && l[1] !== EX_M) || (EX_E !== 'all' && l[3] !== EX_E)) return;
+    const toks = (l.nk || '').split(' ').filter(x => x.length >= 2), ntk = nzK(l[0]).split(' ').filter(x => x.length >= 2); let tot = 0;
+    const dist = (t, list, mx) => { let best = 9; for (const x of list){ let d = edDist(t, x, mx); if (x.length > t.length) d = Math.min(d, edDist(t, x.slice(0, t.length), mx) + .4); if (d < best) best = d; if (best === 0) break; } return best; };
+    for (const t of qt){ const mx = t.length >= 8 ? 2 : t.length >= 4 ? 1 : 0, best = dist(t, toks, mx);
+      if (best > mx + .4) return; tot += best + .3 * Math.min(2, dist(t, ntk, 2)); }
+    out.push({l, s:tot});
+  });
+  return out.sort((a, b) => a.s - b.s || a.l[0].length - b.l[0].length).slice(0, 12).map(x => x.l);
+}
 function renderExResults(){
   const raw = $('exNameInput').value.trim(), q = raw.toLowerCase(), have = exHave(), browsing = !!q || EX_M !== 'all' || EX_E !== 'all';
   $('exHint').style.display = browsing ? 'none' : ''; $('exCount').style.display = browsing ? '' : 'none';
@@ -3848,12 +3870,14 @@ function renderExResults(){
   $('exResults').style.display = '';
   const L = LIB.filter(l => !l.h && (EX_M === 'all' || l[1] === EX_M) && (EX_E === 'all' || l[3] === EX_E) && exMatch(l, q));
   if (q) L.sort((a, b) => b[0].toLowerCase().startsWith(q) - a[0].toLowerCase().startsWith(q));
+  let FZ = []; if (q.length >= 3 && L.length < 3){ try { FZ = exFuzzy(q, new Set(L)); } catch(e){ FZ = []; } }
   let h = '';
   const cust = (raw && !LIB.some(l => l[0].toLowerCase() === q)) ? `<button type="button" class="xrow xcustom" data-n="${escapeHTML(raw)}"><span class="xic">＋</span><span class="xnm"><b>${escapeHTML(tr('Add'))} “${escapeHTML(raw)}”</b><small>${escapeHTML(tr('Custom exercise'))}</small></span></button>` : '';
   h += L.slice(0, 80).map((l, i) => exRow(l, q, have, i)).join('');
-  h = L.length ? h + cust : cust + h;
+  if (FZ.length) h += `<div class="exsec">${escapeHTML(LANG === 'ar' ? 'نتائج قريبة من اللي كتبته' : 'Did you mean')}</div>` + FZ.map((l, i) => exRow(l, '', have, i)).join('');
+  h = L.length || FZ.length ? h + cust : cust + h;
   $('exResults').innerHTML = h || `<div class="empty" style="padding:1rem">${escapeHTML(tr('No matches. Try another word or filter.'))}</div>`;
-  $('exCount').textContent = L.length + ' ' + tr('exercises');
+  $('exCount').textContent = (L.length + FZ.length) + ' ' + tr('exercises');
 }
 function exLastWeight(name){
   const n = String(name).trim().toLowerCase();
@@ -4562,10 +4586,11 @@ function showAnalysis(d){
     <div class="grid">${st(sets, 'sets', 0)}${st(reps, 'reps', 1)}${st(Math.round(toDisp(vol)), unitName() + ' moved', 2)}${st(toDisp(heavy), 'heaviest set', 3)}${st(Math.round(toDisp(e1)), 'best est. 1RM', 4)}${st(d.xp ? '+' + d.xp : '0', 'XP earned', 5, d.xp || 0)}</div>
     <h3>Training load by muscle group</h3>${rows.map(([k,m], i) => `<div class="mrow"><div><span>${escapeHTML(MUSCLES[k] || 'Other')}</span><span>${m.sets} sets${m.vol ? ' · ' + Math.round(toDisp(m.vol)) + ' ' + unitName() : ''}</span></div><div class="mt"><span data-w="${Math.round(m.sets / rows[0][1].sets * 100)}"></span></div></div>`).join('')}
     ${notes.map((n, i) => `<div class="note" style="${dly(6 + i)}">${n}</div>`).join('')}
-    <div class="btns"><button class="gh" id="anlUndo">↩ Undo</button><button class="gh" id="anlHist">History</button><button class="ok" id="anlOk">Done</button></div>
+    <div class="btns"><button class="ok" id="anlShare" style="flex:1 1 100%">Share</button></div><div class="btns" style="margin-top:.5rem"><button class="gh" id="anlUndo">↩ Undo</button><button class="gh" id="anlHist">History</button><button class="ok" id="anlOk">Done</button></div>
     <p style="opacity:.5;font-size:.7rem;text-align:center;margin-top:.8rem">Calories are a rough estimate from your body weight, session length and effort.</p></div>`;
   document.body.appendChild(el); buzz([40, 30, 80]); try { chime('done'); confetti(d.prs.length ? 150 : 70, .5, .2, 1); } catch(e){}
   const close = () => { el.remove(); };
+  el.querySelector('#anlShare').textContent = (LANG === 'ar' ? 'شارك إنجازك' : 'Share this workout'); el.querySelector('#anlShare').onclick = () => openCardPreview(cardSession(rec, vol, sets, kcal, mins, d.prs));
   el.querySelector('#anlOk').onclick = close; el.querySelector('#anlHist').onclick = () => { close(); const b = document.querySelector('.tab[data-tab="history"]'); if (b) b.click(); };
   el.querySelector('#anlUndo').onclick = () => { close(); if (d.undo) d.undo(); };
   requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.mt span').forEach(b => { b.style.width = b.dataset.w + '%'; })));
@@ -5659,10 +5684,51 @@ function renderProgress(){
   $('streakMilestones').innerHTML = [2,4,8,12,26].map(m => `<div class="sb ${progress.bestStreak >= m ? 'on' : ''}"><div>${m >= 12 ? '💎' : m >= 8 ? '⚡' : '🔥'}</div>${m} wks</div>`).join('');
   renderCollection();
   $('skillCount').textContent = `${Object.keys(progress.unlockedSkills).length}/${SKILL_TREE.length}`;
-  const trained = new Set(sessions.map(s => localKey(s.date))), start = shiftDays(weekStart(todayKey()), -77);
-  let cells = ''; for (let n = 0; n < 84; n++){ const k = shiftDays(start, n); cells += `<i class="${trained.has(k) ? 'l2' : ''}" title="${k}"></i>`; }
-  $('heat').innerHTML = cells; renderBody(); renderCkList(); renderChar();
+  try { renderYearHeat(); } catch(e){ console.warn('heat', e); }
+  renderBody(); renderCkList(); renderChar();
 }
+/* v141: activity calendar for the last year (colour = how many work sets that day; tap a day for details) */
+let HM_SEL = '';
+function hmDays(){
+  const D = {};
+  sessions.forEach(x => { const k = localKey(x.date), d = D[k] = D[k] || {sets:0, vol:0, n:0, names:[], cardio:0};
+    d.n++; if (x.cardio){ d.cardio++; d.names.push(x.dayName || (LANG === 'ar' ? 'كارديو' : 'Cardio')); return; }
+    d.names.push(x.dayName || (LANG === 'ar' ? 'تمرين' : 'Workout'));
+    (x.exercises || []).forEach(e => ws(e).forEach(t => { d.sets++; d.vol += (+t.weight || 0) * (+t.reps || 0); })); });
+  return D;
+}
+function renderYearHeat(){
+  const D = hmDays(), today = todayKey(), start = shiftDays(weekStart(today), -52 * 7);
+  const counts = Object.values(D).map(d => d.sets).filter(n => n > 0).sort((a, b) => a - b), q = p => counts.length ? counts[Math.min(counts.length - 1, Math.floor(p * counts.length))] : 0, t1 = q(.33), t2 = q(.66), t3 = q(.9);
+  const lvl = d => !d ? '' : d.sets <= 0 ? 'l1' : d.sets <= t1 ? 'l1' : d.sets <= t2 ? 'l2' : d.sets <= t3 ? 'l3' : 'l4';
+  const mon = new Intl.DateTimeFormat(LANG === 'ar' ? 'ar-EG' : LANG === 'fr' ? 'fr' : 'en', {month:'short'});
+  let cells = '', lastM = -1, active = 0, sess = 0;
+  for (let w = 0; w < 53; w++){
+    const wk = shiftDays(start, w * 7), m = new Date(wk + 'T12:00:00').getMonth(), lab = (m !== lastM && (w === 0 || +wk.slice(8, 10) <= 7)) ? (lastM = m, mon.format(new Date(wk + 'T12:00:00'))) : '';
+    cells += `<b>${lab}</b>`;
+    for (let n = 0; n < 7; n++){ const k = shiftDays(wk, n), d = D[k], fut = k > today; if (d && !fut){ active++; sess += d.n; }
+      cells += `<i class="${fut ? 'fut' : lvl(d)}${k === today ? ' tod' : ''}${k === HM_SEL ? ' sel' : ''}" data-k="${k}"></i>`; }
+  }
+  let best = 0, run = 0; for (let n = 0; n <= 52 * 7 + 6; n++){ const k = shiftDays(start, n); if (k > today) break; if (D[k]){ run++; if (run > best) best = run; } else run = 0; }
+  let cur = 0; { let k = today; if (!D[k]) k = shiftDays(k, -1); while (D[k]){ cur++; k = shiftDays(k, -1); } }
+  const ar = LANG === 'ar', ttl = ar ? '🗓️ نشاطك في آخر سنة' : '🗓️ Your last year';
+  $('hmTitle').textContent = ttl;
+  const H = $('heat'), keep = H.scrollLeft, atEnd = !H.dataset.hm;
+  H.innerHTML = `<div class="hm">${cells}</div>`;
+  H.dataset.hm = 1; H.scrollLeft = atEnd ? H.scrollWidth : keep;
+  if (!H._io && window.IntersectionObserver){ H._io = new IntersectionObserver(en => { if (en[0].isIntersecting && !H.dataset.sc && H.scrollWidth > H.clientWidth){ H.dataset.sc = 1; H.scrollLeft = H.scrollWidth; } }); H._io.observe(H); }
+  const sum = `<div class="hmsum"><span><b>${active}</b> ${ar ? 'يوم نشاط' : 'active days'}</span><span><b>${sess}</b> ${ar ? 'حصة' : 'sessions'}</span><span><b>${best}</b> ${ar ? 'أطول سلسلة أيام' : 'best day streak'}</span><span><b>${cur}</b> ${ar ? 'السلسلة الحالية' : 'current streak'}</span></div>`;
+  const lg = `<div class="hmlg">${ar ? 'أقل' : 'Less'} <i></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> ${ar ? 'أكتر' : 'More'}</div>`;
+  let box = $('hmSum'); if (!box){ box = document.createElement('div'); box.id = 'hmSum'; $('hmInfo').parentNode.insertBefore(box, $('hmInfo')); }
+  box.innerHTML = sum + lg; hmShow(HM_SEL);
+}
+function hmShow(k){
+  const el = $('hmInfo'); if (!el) return; if (!k){ el.textContent = LANG === 'ar' ? 'اضغط على أي يوم لتشوف تفاصيله' : 'Tap a day to see details'; el.style.color = 'var(--sub)'; return; }
+  const d = hmDays()[k], dt = new Date(k + 'T12:00:00'), ds = new Intl.DateTimeFormat(LANG === 'ar' ? 'ar-EG' : 'en', {weekday:'long', day:'numeric', month:'long'}).format(dt); el.style.color = '';
+  if (!d){ el.innerHTML = `<b>${escapeHTML(ds)}</b> — ${LANG === 'ar' ? 'راحة' : 'Rest day'}`; return; }
+  el.innerHTML = `<b>${escapeHTML(ds)}</b> — ${escapeHTML(d.names.join(' + '))}` + (d.sets ? ` · ${d.sets} ${LANG === 'ar' ? 'مجموعة' : 'sets'} · ${escapeHTML(wcVol(d.vol))}` : '');
+}
+document.addEventListener('click', e => { const c = e.target.closest && e.target.closest('#heat .hm i[data-k]'); if (!c || c.classList.contains('fut')) return; HM_SEL = HM_SEL === c.dataset.k ? '' : c.dataset.k; document.querySelectorAll('#heat .hm i.sel').forEach(x => x.classList.remove('sel')); if (HM_SEL) c.classList.add('sel'); hmShow(HM_SEL); });
 
 /* ---------- goals ---------- */
 function openGoalModal(){
@@ -12428,7 +12494,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v140';
+const APP_VER = 'tracky-v141';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -12831,7 +12897,7 @@ function renderWC(){
   $('wcMore').innerHTML = past.length > 7 && !WC.all ? `<button type="button" class="sec tiny" id="wcAll">${escapeHTML(tr('Show all'))} (${past.length})</button>` : '';
 }
 function wcOpen(wk){
-  const W = wcAll(), w = W[wk]; if (!w) return;
+  const W = wcAll(), w = W[wk]; if (!w) return; WC.cur = wk;
   settings.wcOpened = settings.wcOpened || {}; if (!settings.wcOpened[wk]){ settings.wcOpened[wk] = 1; save(); }
   const prev = W[shiftDays(wk, -7)], esc = escapeHTML, row = (a, b) => `<div class="r"><span>${a}</span><b>${b}</b></div>`, mx = Math.max(1, ...Object.values(w.mus));
   let cmp = ''; if (prev && prev.vol > 0 && w.vol > 0){ const d = Math.round((w.vol - prev.vol) / prev.vol * 100); cmp = row(esc(tr('Compared with last week')), (d >= 0 ? '▲ +' : '▼ ') + d + '%'); }
@@ -12847,7 +12913,75 @@ document.addEventListener('click', e => { const c = e.target.closest('#wcGrid [d
 { const _rp = renderProgress; renderProgress = function(){ _rp(); try { renderWC(); } catch(e){ console.warn('cards', e); } }; }
 setTimeout(() => { try { const W = wcAll(), cur = weekStart(todayKey()), k = Object.keys(W).filter(x => x !== cur && W[x].n).sort().pop(); if (k && !(settings.wcOpened || {})[k] && settings.wcToast !== k){ settings.wcToast = k; save(); showToast('🃏 ' + tr('New weekly card unlocked')); } } catch(e){} }, 4000);
 
+/* ===== v141: shareable image cards (workout, week, streak) ===== */
+function cardAccent(){ const k = settings.accent; if (k === 'custom' && /^#[0-9a-f]{6}$/i.test(settings.accentHex || '')) return accFromHex(settings.accentHex, true); return (ACCENTS[k] || ACCENTS.brass)[1]; }
+const cvLines = (c, text, maxW, maxLines) => { const words = String(text).split(/\s+/).filter(Boolean), out = []; let cur = '';
+  for (const w of words){ const t = cur ? cur + ' ' + w : w; if (c.measureText(t).width > maxW && cur){ out.push(cur); cur = w; } else cur = t; }
+  if (cur) out.push(cur); if (out.length > maxLines){ out.length = maxLines; out[maxLines - 1] = out[maxLines - 1].replace(/.{0,2}$/, '…'); } return out; };
+function cardLoadImg(src){ return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); }
+async function cardBlob(S){
+  const ar = LANG === 'ar', W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), ac = cardAccent(), F = 'system-ui,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif';
+  const g = c.createLinearGradient(0, 0, W * .4, H); g.addColorStop(0, '#0a0f1f'); g.addColorStop(1, '#161d3d'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  const rg = c.createRadialGradient(W * .88, H * .12, 20, W * .88, H * .12, 640); rg.addColorStop(0, ac); rg.addColorStop(1, 'rgba(0,0,0,0)'); c.globalAlpha = .3; c.fillStyle = rg; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
+  c.fillStyle = 'rgba(255,255,255,.05)'; for (let y = 40; y < H; y += 54) for (let x = 40; x < W; x += 54){ c.beginPath(); c.arc(x, y, 1.6, 0, 7); c.fill(); }
+  const dir = ar ? 'rtl' : 'ltr', X0 = ar ? W - 70 : 70, AL = ar ? 'right' : 'left'; c.direction = dir;
+  const ic = await cardLoadImg('icons/icon-192.png'); if (ic){ c.save(); c.beginPath(); c.roundRect ? c.roundRect(ar ? W - 154 : 70, 70, 84, 84, 22) : c.rect(ar ? W - 154 : 70, 70, 84, 84); c.clip(); c.drawImage(ic, ar ? W - 154 : 70, 70, 84, 84); c.restore(); }
+  c.textBaseline = 'alphabetic'; c.fillStyle = '#fff'; c.font = '800 46px ' + F; c.textAlign = AL; c.fillText('Tracky', ar ? W - 178 : 178, 126);
+  c.fillStyle = 'rgba(255,255,255,.55)'; c.font = '600 30px ' + F; c.textAlign = ar ? 'left' : 'right'; c.fillText(S.date || '', ar ? 70 : W - 70, 126);
+  c.font = '800 34px ' + F; const kw = c.measureText(S.kind).width + 56, kx = ar ? W - 70 - kw : 70; c.strokeStyle = ac; c.lineWidth = 3; c.beginPath(); c.roundRect ? c.roundRect(kx, 230, kw, 64, 32) : c.rect(kx, 230, kw, 64); c.stroke();
+  c.fillStyle = ac; c.textAlign = 'center'; c.fillText(S.kind, kx + kw / 2, 274);
+  c.fillStyle = '#fff'; c.textAlign = AL; c.font = '800 78px ' + F; const tl = cvLines(c, S.title || '', 940, 2); tl.forEach((t, i) => c.fillText(t, X0, 392 + i * 90));
+  const hy = 745, hg = c.createLinearGradient(0, hy - 240, 0, hy); hg.addColorStop(0, '#fff'); hg.addColorStop(1, ac); c.fillStyle = hg; c.textAlign = 'center';
+  let fs = 300; c.font = '900 ' + fs + 'px ' + F; while (c.measureText(S.hero).width > 900 && fs > 120){ fs -= 10; c.font = '900 ' + fs + 'px ' + F; } c.fillText(S.hero, W / 2, hy);
+  c.fillStyle = 'rgba(255,255,255,.65)'; c.font = '700 44px ' + F; c.fillText(S.heroLabel || '', W / 2, hy + 112);
+  const bw = 300, gap = 20, bx0 = (W - (bw * 3 + gap * 2)) / 2, by = 930; (S.stats || []).slice(0, 3).forEach((s, i) => { const x = bx0 + i * (bw + gap);
+    c.fillStyle = 'rgba(255,255,255,.08)'; c.beginPath(); c.roundRect ? c.roundRect(x, by, bw, 180, 30) : c.rect(x, by, bw, 180); c.fill();
+    c.fillStyle = '#fff'; c.font = '800 66px ' + F; c.textAlign = 'center'; c.fillText(String(s[0]), x + bw / 2, by + 86); c.fillStyle = 'rgba(255,255,255,.6)'; c.font = '600 30px ' + F; c.fillText(String(s[1]), x + bw / 2, by + 138); });
+  (S.chips || []).slice(0, 2).forEach((t, i) => { c.font = '700 34px ' + F; const w = Math.min(940, c.measureText(t).width + 60), x = (W - w) / 2, y = 1148 + i * 66; c.fillStyle = 'rgba(255,255,255,.1)'; c.beginPath(); c.roundRect ? c.roundRect(x, y, w, 54, 27) : c.rect(x, y, w, 54); c.fill();
+    c.fillStyle = ac; c.textAlign = 'center'; c.fillText(cvLines(c, t, 880, 1)[0], W / 2, y + 38); });
+  c.fillStyle = 'rgba(255,255,255,.5)'; c.font = '600 30px ' + F; c.textAlign = 'center'; c.fillText(ar ? 'تمرّن. سجّل. ارتقِ.' : 'Train. Track. Level up.', W / 2, 1300);
+  return new Promise(r => cv.toBlob(r, 'image/png'));
+}
+async function openCardPreview(S){
+  let blob; try { blob = await cardBlob(S); } catch(e){ return showToast(LANG === 'ar' ? 'تعذّر إنشاء الصورة' : 'Could not create the image'); } if (!blob) return showToast(LANG === 'ar' ? 'تعذّر إنشاء الصورة' : 'Could not create the image');
+  const ar = LANG === 'ar', url = URL.createObjectURL(blob), file = new File([blob], 'tracky-' + todayKey() + '.png', {type:'image/png'}), ov = document.createElement('div');
+  ov.setAttribute('style', 'position:fixed;inset:0;z-index:100001;background:rgba(5,8,18,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.9rem;padding:1rem');
+  const can = !!(navigator.canShare && navigator.canShare({files:[file]})), bs = 'flex:1;padding:.85rem;border:0;border-radius:14px;font-weight:800;font-size:.95rem;cursor:pointer;';
+  ov.innerHTML = `<img alt="" src="${url}" style="max-width:min(92vw,420px);max-height:68vh;border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.6)"><div style="display:flex;gap:.5rem;width:min(92vw,420px)">${can ? `<button id="cpShare" style="${bs}background:${cardAccent()};color:#10131c">${ar ? 'مشاركة' : 'Share'}</button>` : ''}<button id="cpSave" style="${bs}background:rgba(255,255,255,.16);color:#fff">${ar ? 'حفظ الصورة' : 'Save image'}</button><button id="cpX" style="${bs}background:rgba(255,255,255,.16);color:#fff">${ar ? 'إغلاق' : 'Close'}</button></div>`;
+  document.body.appendChild(ov); const done = () => { ov.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); };
+  ov.querySelector('#cpX').onclick = done; ov.addEventListener('click', e => { if (e.target === ov) done(); });
+  ov.querySelector('#cpSave').onclick = () => { const a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); showToast(ar ? 'اتحفظت الصورة' : 'Image saved'); };
+  const sh = ov.querySelector('#cpShare'); if (sh) sh.onclick = async () => { try { await navigator.share({files:[file], title:'Tracky', text:ar ? 'من تطبيق Tracky' : 'Made with Tracky'}); TEL.add('share_card'); } catch(e){} };
+}
+const cardDate = () => new Date().toLocaleDateString(LANG === 'ar' ? 'ar-EG' : LANG === 'fr' ? 'fr-FR' : 'en-US', {day:'numeric', month:'long', year:'numeric'});
+function cardSession(rec, vol, sets, kcal, mins, prs){ const ar = LANG === 'ar';
+  return {kind:ar ? 'تمرين خلّصته' : 'Workout done', date:cardDate(), title:rec.dayName || (ar ? 'تمرين' : 'Workout'), hero:Math.round(toDisp(vol)).toLocaleString('en-US'), heroLabel:(ar ? 'إجمالي الوزن المرفوع (' : 'total moved (') + unitName() + ')',
+    stats:[[sets, ar ? 'مجموعة' : 'sets'], [mins + '', ar ? 'دقيقة' : 'minutes'], [kcal + '', ar ? 'سعر' : 'kcal']], chips:(prs || []).length ? [(ar ? 'رقم قياسي: ' : 'New PR: ') + prs.slice(0, 2).join(', ')] : []}; }
+function cardWeek(w){ const ar = LANG === 'ar', ws = wcRange(w.wk);
+  return {kind:ar ? 'ملخص الأسبوع' : 'Weekly summary', date:cardDate(), title:ws, hero:Math.round(toDisp(w.vol)).toLocaleString('en-US'), heroLabel:(ar ? 'إجمالي الوزن المرفوع (' : 'total moved (') + unitName() + ')',
+    stats:[[w.d + '/' + weekGoal(), ar ? 'أيام تمرين' : 'training days'], [w.sets, ar ? 'مجموعة' : 'sets'], [w.prs.length, ar ? 'أرقام قياسية' : 'PRs']], chips:w.top ? [(ar ? 'أفضل رفعة: ' : 'Best lift: ') + w.top.name + ' ' + toDisp(w.top.w) + unitName() + ' × ' + w.top.r] : []}; }
+function cardStreak(){ const ar = LANG === 'ar', D = hmDays(), act = Object.keys(D).filter(k => k >= shiftDays(todayKey(), -364)).length;
+  return {kind:ar ? 'الاستمرارية' : 'Consistency', date:cardDate(), title:ar ? 'مستمر في التمرين' : 'Keeping the streak alive', hero:String(progress.streakDays || 0), heroLabel:ar ? 'أسبوع متتالي' : 'week streak',
+    stats:[[progress.bestStreak || 0, ar ? 'أفضل سلسلة' : 'best streak'], [sessions.length, ar ? 'حصة تمرين' : 'sessions'], [act, ar ? 'يوم نشاط (سنة)' : 'active days (1y)']], chips:[]}; }
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('#wcShare')){ const w = wcAll()[WC.cur]; if (w) openCardPreview(cardWeek(w)); }
+  else if (e.target.closest && e.target.closest('#streakShare')) openCardPreview(cardStreak());
+});
+{ const lab = () => { const ar = LANG === 'ar'; const a = $('wcShare'), b = $('streakShare'); if (a) a.textContent = ar ? 'مشاركة' : 'Share'; if (b) b.textContent = ar ? 'شارك السلسلة' : 'Share streak'; };
+  const _rp2 = renderProgress; renderProgress = function(){ _rp2(); try { lab(); } catch(e){} }; lab(); }
+
 /* ===== v75: usage stats (opt-out), device id, blocked-state handling ===== */
+/* v141: automatic error reports (only the message, the file:line and the app version; sent with the usage stats; off when usage stats are off) */
+const ERRQ = {q:[], seen:new Set(),
+  add(msg, src, line){
+    try { if (settings.stats === false) return; msg = String(msg || '').replace(/\s+/g, ' ').slice(0, 160); if (!msg || /ResizeObserver|^Script error|Failed to fetch|NetworkError|Load failed|AbortError|The operation was aborted/i.test(msg)) return;
+      const key = msg.slice(0, 70); if (ERRQ.seen.has(key) || ERRQ.seen.size >= 8) return; ERRQ.seen.add(key);
+      ERRQ.q.push({m:msg, s:(String(src || '').split('/').pop() || '').slice(0, 30) + (line ? ':' + line : ''), t:Date.now()});
+      setTimeout(() => { try { TEL.send(true); } catch(e){} }, 4000); } catch(e){} },
+  done(ts){ ERRQ.q = ERRQ.q.filter(x => !ts.includes(x.t)); }
+};
+addEventListener('error', e => ERRQ.add(e.message, e.filename, e.lineno));
+addEventListener('unhandledrejection', e => ERRQ.add('Promise: ' + (e.reason && (e.reason.message || e.reason)), '', 0));
 const TEL = {
   c: {}, last: 0,
   on(){ return settings.stats !== false; },
@@ -12861,11 +12995,11 @@ const TEL = {
   async send(force){
     if (!TEL.on() || !APP_CONFIG.coachUrl || !navigator.onLine) return;
     if (!force && Date.now() - TEL.last < 25 * 60e3) return; if (Date.now() - TEL.last < 60e3) return;
-    TEL.last = Date.now(); const sent = Object.assign({}, TEL.c); let dev = {}; try { dev = await TEL.devInfo(); } catch(e){}
+    TEL.last = Date.now(); const sent = Object.assign({}, TEL.c), errSent = ERRQ.q.slice(0, 3).map(x => x.t); let dev = {}; try { dev = await TEL.devInfo(); } catch(e){}
     try {
       const r = await fetch(APP_CONFIG.coachUrl + '/t', { method:'POST', keepalive:true, headers:Object.assign({'Content-Type':'application/json'}, authHdr()),
-        body:JSON.stringify({iid:TEL.iid(), dev, name:settings.heroName || '', ver:(typeof APP_VER !== 'undefined' ? APP_VER : ''), lang:LANG, plat:/Android/i.test(navigator.userAgent) ? 'android' : /iPhone|iPad/i.test(navigator.userAgent) ? 'ios' : 'web', pwa:(matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 1 : 0, n:sent})});
-      if (!r.ok) return; const j = await r.json();
+        body:JSON.stringify({iid:TEL.iid(), dev, name:settings.heroName || '', ver:(typeof APP_VER !== 'undefined' ? APP_VER : ''), lang:LANG, plat:/Android/i.test(navigator.userAgent) ? 'android' : /iPhone|iPad/i.test(navigator.userAgent) ? 'ios' : 'web', pwa:(matchMedia('(display-mode: standalone)').matches || navigator.standalone) ? 1 : 0, n:sent, err:ERRQ.q.slice(0, 3)})});
+      if (!r.ok) return; const j = await r.json(); ERRQ.done(errSent);
       if (!j.skip) Object.keys(sent).forEach(k => { TEL.c[k] = (TEL.c[k] || 0) - sent[k]; if (TEL.c[k] <= 0) delete TEL.c[k]; });
       setBlocked(!!j.blocked);
     } catch(e){}

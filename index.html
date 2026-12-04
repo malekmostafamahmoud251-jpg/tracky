@@ -122,6 +122,14 @@ body.dark .prev{background:#14283f;color:#c6dcf0}
 #timer.on{display:flex}#timer b{font-size:1.4rem}#timer button{padding:.3rem .6rem;font-size:.75rem;background:rgba(255,255,255,.2)}
 .heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,14px);gap:3px;overflow-x:auto}
 .heat i{width:14px;height:14px;border-radius:3px;background:var(--border)}.heat i.l2{background:var(--accent)}
+.hmw{overflow-x:auto;max-width:100%;padding-bottom:.2rem;direction:ltr;-webkit-overflow-scrolling:touch}.hm{display:grid;grid-auto-flow:column;grid-template-rows:16px repeat(7,13px);gap:3px;width:max-content}
+.hm b{font-size:.62rem;font-weight:700;color:var(--sub);white-space:nowrap;overflow:visible;line-height:16px}.hm i{width:13px;height:13px;border-radius:3px;background:var(--border);display:block;cursor:pointer}
+.hm i.l1,.hmlg i.l1{background:color-mix(in srgb,var(--accent) 28%,var(--border))}.hm i.l2,.hmlg i.l2{background:color-mix(in srgb,var(--accent) 52%,var(--border))}.hm i.l3,.hmlg i.l3{background:color-mix(in srgb,var(--accent) 76%,var(--border))}.hm i.l4,.hmlg i.l4{background:var(--accent)}
+.hm i.tod{outline:2px solid var(--text);outline-offset:1px}.hm i.sel{outline:2px solid var(--accent);outline-offset:2px}.hm i.fut{visibility:hidden}
+.hmsum{display:flex;gap:.9rem;flex-wrap:wrap;margin:.5rem 0 .2rem;font-size:.8rem;color:var(--sub)}.hmsum b{color:var(--text);font-size:.95rem}
+.hmlg{display:flex;align-items:center;gap:3px;font-size:.62rem;color:var(--sub);margin-top:.3rem}.hmlg i{width:11px;height:11px;border-radius:2px;background:var(--border);display:inline-block}
+.hmi{min-height:1.2rem;font-size:.82rem;margin-top:.35rem;color:var(--text)}
+
 html{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none;overflow-x:hidden}
 body{padding-top:calc(1rem + env(safe-area-inset-top));padding-bottom:calc(6.5rem + env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none}
 input,select,.msg{-webkit-user-select:text;user-select:text}input,select{font-size:16px}
@@ -1771,12 +1779,13 @@ html.ug-lock,html.ug-lock body{overflow:hidden!important}
       <div class="big" style="background:linear-gradient(135deg,#ffb347,#ffd966);color:#5a4500"><b id="streakBig">0</b><small>Current Streak (weeks)</small></div>
       <div class="big"><b id="bestStreak" style="color:var(--accent)">0</b><small>Best Streak (weeks)</small></div>
     </div>
+    <button class="sec tiny" id="streakShare" type="button" style="margin-bottom:.4rem">Share</button>
     <div style="font-weight:800;margin:1rem 0">🏁 Milestones</div>
     <div id="streakMilestones" style="display:flex;gap:.8rem;flex-wrap:wrap"></div></div>
   <div class="box"><h3>📅 Monthly Check-in</h3><div id="ckStatus"></div><button id="ckStart" type="button" class="ckgo" onclick="openCheckin()">📅 Start monthly check-in</button><small class="insight2">Weight, a photo and a few quick questions. Each month is compared with the one before.</small><div class="subh">⚖️ Weight trend</div><div id="bwChart"></div><div class="subh">🗂️ Your check-ins</div><div id="ckList"></div></div>
   <div class="box"><h3>📏 Measurements</h3><div style="display:flex;gap:.5rem;flex-wrap:wrap"><select id="mPart" class="in"><option value="Waist">Waist</option><option value="Chest">Chest</option><option value="Arms">Arms</option><option value="Thighs">Thighs</option><option value="Hips">Hips</option></select><input id="mVal" class="in" type="number" step="0.1" inputmode="decimal" placeholder="cm" style="width:90px"><button onclick="addMeasure()">Log</button></div><div id="mList" style="margin-top:1rem"></div></div>
   <div class="box"><h3>🖼️ Photo Gallery</h3><button class="tiny" type="button" onclick="openPhotoAnalysis()" style="margin-bottom:.6rem">🤖 Analyze my photos with AI</button><input type="file" id="photoFile" accept="image/*" style="display:none"><div class="photos" id="photoGrid"></div><small class="insight2">Photos stay on this device only. Add new ones in your monthly check-in.</small></div>
-  <div class="box"><h3>🗓️ Last 12 Weeks</h3><div class="heat" id="heat"></div></div>
+  <div class="box"><h3 id="hmTitle">🗓️ Last 12 Weeks</h3><div class="hmw" id="heat"></div><div class="hmi" id="hmInfo"></div></div>
   <div class="box"><h3>🏅 Collection <span id="skillCount" style="font-size:.9rem;color:var(--sub)"></span></h3><div id="skillTree"></div></div>
   <div class="box"><h3>🗺️ Quest Board</h3><div id="qBoard"></div></div>
   <div class="box"><h3>🏆 Prizes</h3><div id="pzBoard"></div></div>
@@ -1943,7 +1952,7 @@ html.ug-lock,html.ug-lock body{overflow:hidden!important}
   <div class="acts"><button class="cancel" onclick="closeModal('modalCardio')">Cancel</button><button onclick="saveCardio()">Save</button></div></div></div>
 <div class="overlay" id="modalEdit"><div class="modal"><h3>✏️ Edit session</h3><div id="editBody"></div>
   <div class="acts"><button class="cancel" onclick="closeModal('modalEdit')">Cancel</button><button onclick="saveEdit()">Save</button></div></div></div>
-<div class="overlay" id="modalWC"><div class="modal"><div id="wcBig" class="wcbigwrap"></div><div id="wcDetail"></div><div class="acts"><button onclick="closeModal('modalWC')">Close</button></div></div></div>
+<div class="overlay" id="modalWC"><div class="modal"><div id="wcBig" class="wcbigwrap"></div><div id="wcDetail"></div><div class="acts"><button id="wcShare" class="sec" type="button">Share</button><button onclick="closeModal('modalWC')">Close</button></div></div></div>
 <div class="overlay" id="modalInfo"><div class="modal"><h3 id="infoTitle"></h3><p id="infoMuscle" style="color:var(--sub);font-weight:700"></p><div id="infoBody"></div>
   <div class="acts"><button onclick="closeModal('modalInfo')">Close</button></div></div></div>
 <div class="overlay conf" id="modalPhoto"><div class="modal"><img id="photoImg" alt="" style="width:100%;border-radius:1rem"><p id="photoDate" style="margin-top:.6rem;font-weight:700"></p>
@@ -1953,6 +1962,6 @@ html.ug-lock,html.ug-lock body{overflow:hidden!important}
 <script>try{var __r=JSON.parse(localStorage.getItem('trackyResume')||'null');if(__r&&Date.now()-__r.t<43200000)document.documentElement.classList.add('resume')}catch(e){}</script><div id="splash" aria-label="Tracky is loading"><div class="sp-glow"></div><div class="sp-logo"><i class="sp-ring"></i><i class="sp-ring r2"></i><img src="icons/icon-512.png" alt="Tracky logo"></div><div class="sp-word" aria-hidden="true"><i>T</i><i>R</i><i>A</i><i>C</i><i>K</i><i>Y</i></div><div class="sp-tag">Build · Track · Coach</div><div class="sp-bar"><i></i></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=dca0252a" defer></script>
+<script src="app.js?v=c4dced30" defer></script>
 </body>
 </html>
