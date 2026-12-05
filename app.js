@@ -6865,11 +6865,66 @@ async function nativeReminders(){
       const at = hm => { const [hh, mm] = String(hm || '').split(':').map(Number); if (!isFinite(hh)) return null; const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm || 0, 0); return t > now ? t : null; };
       if (r.on && Array.isArray(r.days) && r.days.includes(wd) && !(i === 0 && W.todayDone)){ const t = at(r.time || '18:00'); if (t) out.push({id:1000 + i, title:'Tracky 💪', body:dayMsg(wd) || tr('Time to train! Keep your streak alive.'), schedule:{at:t, allowWhileIdle:true}}); }
       fr.forEach((f, j) => { if (i === 0 && f.done) return; const t = at(f.t); if (t) out.push({id:2000 + i * 10 + j, title:'Tracky 🍽️', body:tr(MSG[f.k]), schedule:{at:t, allowWhileIdle:true}}); });
+      try { ntDay(out, i, d, at, wd, W, r); } catch(e){}
     }
+    try { ntLater(out, now); } catch(e){}
     out.forEach(n => { n.smallIcon = 'ic_stat_tracky'; n.largeIcon = 'ic_large_tracky'; n.iconColor = '#7C5CFF'; });
     if (out.length) await LN.schedule({notifications:out});
   } catch(e){}
 }
+/* ===== v147: more useful reminders (all local, work with the app closed; rebuilt every time the app opens) ===== */
+const NT_CATS = [
+  ['wk', '🏋️', 'Workout day reminder', 'تذكير يوم التمرين'], ['steps', '🚶', 'Steps nudge in the evening', 'تذكير بالخطوات بالليل'],
+  ['water', '💧', 'Water reminders', 'تذكير بشرب الماء'], ['log', '🍽️', 'Log your day (evening)', 'سجّل أكلك آخر اليوم'],
+  ['streak', '🔥', 'Weekly goal / streak alerts', 'تنبيه هدف الأسبوع والسلسلة'], ['report', '📊', 'Weekly report is ready', 'التقرير الأسبوعي جاهز'],
+  ['tip', '💡', 'One useful tip a day', 'نصيحة مفيدة كل يوم'], ['back', '👋', 'Come-back reminders after a break', 'تذكير لما تغيب'],
+  ['weigh', '⚖️', 'Weekly weigh-in', 'تذكير الوزن الأسبوعي']
+];
+const ntOn = k => { const v = (settings.nt || {})[k]; return v === undefined ? (k !== 'weigh' && k !== 'water') : !!v; };
+const NT_TIPS = [
+  ['Protein spread over 3-4 meals builds muscle better than one big dose.', 'توزيع البروتين على 3-4 وجبات أحسن للعضلات من وجبة واحدة كبيرة.'],
+  ['Sleep is when muscles repair. 7-9 hours is the cheapest supplement there is.', 'النوم هو وقت إصلاح العضلات. من 7 لـ 9 ساعات أرخص مكمّل ممكن تاخده.'],
+  ['Add a little weight or one rep each week. Small steps beat big jumps.', 'زوّد وزن صغير أو تكرار واحد كل أسبوع. الخطوات الصغيرة أحسن من القفزات.'],
+  ['Warm up with 1-2 light sets of your first exercise before the heavy ones.', 'سخّن بمجموعة أو اتنين خفيفين من أول تمرين قبل التقيل.'],
+  ['Rest 2-3 minutes between heavy sets. Strength needs recovery.', 'ارتاح من دقيقتين لـ 3 بين المجموعات التقيلة. القوة محتاجة راحة.'],
+  ['A 10-minute walk after a meal helps digestion and blood sugar.', 'مشي 10 دقايق بعد الأكل بيساعد الهضم والسكر.'],
+  ['Weigh yourself in the morning, same conditions. Look at the weekly trend, not one day.', 'ازن نفسك الصبح بنفس الظروف. بص على اتجاه الأسبوع مش يوم واحد.'],
+  ['Drink water through the day. A glass with each meal is an easy start.', 'اشرب ماء على مدار اليوم. كوباية مع كل وجبة بداية سهلة.'],
+  ['Technique first, weight second. A clean rep builds more than a sloppy heavy one.', 'الأداء الصح الأول والوزن بعدين. تكرار نضيف أحسن من تقيل بغلط.'],
+  ['Rest days are part of the plan. Muscles grow between sessions.', 'أيام الراحة جزء من الخطة. العضلات بتكبر بين التمارين.'],
+  ['Eat some carbs and protein within a few hours after training.', 'كُل كارب وبروتين في خلال كام ساعة بعد التمرين.'],
+  ['Log your sets while you train. Memory is bad at numbers.', 'سجّل مجموعاتك وانت بتتمرن. الذاكرة وحشة في الأرقام.'],
+  ['Stretch your tight areas for 5 minutes tonight. Your next session will feel better.', 'اعمل إطالة 5 دقايق للأماكن المشدودة الليلة. تمرينك الجاي هيبقى أريح.'],
+  ['Consistency beats intensity. Three average weeks beat one perfect week.', 'الانتظام أهم من الشدة. 3 أسابيع عادية أحسن من أسبوع مثالي.']
+];
+function ntPick(arr, seed){ const a = arr[Math.abs(seed) % arr.length]; return LANG === 'ar' ? a[1] : a[0]; }
+const ntT = (en, ar) => LANG === 'ar' ? ar : en;
+function ntDay(out, i, d, at, wd, W, r){
+  const seed = d.getDate() + d.getMonth() * 31, push = (id, e, body, t) => { if (t) out.push({id:3000 + i * 20 + id, title:'Tracky ' + e, body, schedule:{at:t, allowWhileIdle:true}}); };
+  if (ntOn('wk') && !r.on && !(i === 0 && W.todayDone)){
+    const g = weekGoal(), days = {2:[2, 5], 3:[1, 3, 5], 4:[1, 2, 4, 5], 5:[1, 2, 3, 4, 5], 6:[1, 2, 3, 4, 5, 6]}[g] || [1, 3, 5];
+    if (days.includes(wd)) push(0, '💪', ntT('Workout day. Open Tracky and start your session.', 'النهارده يوم تمرين. افتح تراكي وابدأ.'), at('18:00'));
+  }
+  if (ntOn('water')){ push(1, '💧', ntT('Time for a glass of water.', 'وقت كوباية ماء.'), at('11:30')); push(2, '💧', ntT('Water check: have you had enough today?', 'شربت ماء كفاية النهارده؟'), at('16:30')); }
+  if (ntOn('tip')) push(3, '💡', ntPick(NT_TIPS, seed), at('10:30'));
+  if (ntOn('steps') && !(i === 0 && (pdDay(todayKey()) >= stepGoal()))) push(4, '🚶', ntT('A short walk closes your step goal. Check your steps.', 'مشية قصيرة تقفل هدف الخطوات. بص على خطواتك.'), at('19:30'));
+  if (ntOn('streak') && (wd === 5 || wd === 0) && !(i === 0 && W.need === 0)) push(5, '🔥', wd === 5 ? ntT('The week is almost over. Check your goal and keep your streak.', 'الأسبوع قرب يخلص. بص على هدفك وحافظ على السلسلة.') : ntT('Last day of the week. One more session keeps your streak alive.', 'آخر يوم في الأسبوع. تمرين كمان يحافظ على السلسلة.'), at(wd === 5 ? '18:45' : '17:00'));
+  if (ntOn('log')){ let n = 0; try { n = (window.NUT && NUT.mealsToday) ? (+NUT.mealsToday() || 0) : 0; } catch(e){} if (!(i === 0 && n >= 3)) push(6, '🍽️', ntT('Log what you ate today so your daily report is accurate.', 'سجّل أكلك النهارده عشان تقرير اليوم يبقى دقيق.'), at('22:00')); }
+  if (ntOn('report') && wd === 0) push(7, '📊', ntT('Your weekly report is ready. See how your week went.', 'تقريرك الأسبوعي جاهز. شوف أسبوعك كان عامل إزاي.'), at('20:00'));
+  if (ntOn('weigh') && wd === 6) push(8, '⚖️', ntT('Weekly weigh-in: step on the scale this morning.', 'وزن الأسبوع: ازن نفسك الصبح.'), at('08:30'));
+}
+function ntLater(out, now){
+  if (!ntOn('back')) return;
+  const M = [[2, ntT('We miss you. A short session today keeps the momentum.', 'وحشتنا. تمرين قصير النهارده يرجّع الحماس.')], [4, ntT('4 days without Tracky. Even 20 minutes counts.', '4 أيام من غير تراكي. حتى 20 دقيقة بتفرق.')], [7, ntT('A week away. Your plan is waiting, start with an easy day.', 'أسبوع غياب. خطتك مستنياك، ابدأ بيوم خفيف.')], [14, ntT('Two weeks. Come back and pick up where you stopped.', 'أسبوعين. ارجع وكمّل من حيث وقفت.')]];
+  M.forEach(([dd, body], j) => { const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dd, 18, 30, 0); out.push({id:3900 + j, title:'Tracky 👋', body, schedule:{at:t, allowWhileIdle:true}}); });
+}
+function ntRender(){
+  const b = $('ntBox'); if (!b) return;
+  b.innerHTML = NT_CATS.map(c => `<label style="display:flex;gap:.7rem;align-items:center;margin:.35rem 0"><input type="checkbox" data-nt="${c[0]}" style="width:22px;height:22px"${ntOn(c[0]) ? ' checked' : ''}><span>${c[1]} ${LANG === 'ar' ? c[3] : c[2]}</span></label>`).join('');
+  b.onchange = e => { const k = e.target && e.target.dataset && e.target.dataset.nt; if (!k) return; settings.nt = settings.nt || {}; settings.nt[k] = e.target.checked; save(); nativeRemindersSoon(); };
+}
+{ const _osn = openSettings; openSettings = function(){ _osn.apply(this, arguments); try { ntRender(); } catch(e){} }; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && NATIVE.ok) nativeRemindersSoon(); });
 /* v77: ask for step/notification permission right after onboarding too (not only on the next launch) */
 /* v77: inside the Android app reminders are local notifications (a WebView has no web push) */
 if (NATIVE.ok){
@@ -10049,7 +10104,7 @@ function stOrganize(){
       ['acct', '👤', 'Account', pick(f => f.id === 'acctBox' || f.id === 'syncBox')],
       ['gen', '🎨', 'General', pick(f => has(f, '#stPref') || has(f, '#unitSel'))],
       ['train', '🏋️', 'Training', pick(f => has(f, '#animOn') || has(f, '#restSel'))],
-      ['notif', '🔔', 'Notifications', pick(f => has(f, '#remOn') || has(f, '#alStreak'))],
+      ['notif', '🔔', 'Notifications', pick(f => has(f, '#remOn') || has(f, '#alStreak') || has(f, '#ntBox'))],
       ['ai', '✨', 'AI coach', pick(f => has(f, '#gKeyInput'))],
       ['data', '💾', 'Data & backup', pick(f => has(f, '#bkInfo'))]
     ];
@@ -12512,7 +12567,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v146';
+const APP_VER = 'tracky-v147';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;

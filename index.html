@@ -1932,6 +1932,7 @@ html.ov-lock,html.ov-lock body{overflow:hidden!important;overscroll-behavior:non
     <div style="display:flex;gap:.8rem;align-items:center;margin-top:.8rem"><input type="checkbox" id="alPush" style="width:24px;height:24px"><span>Phone notifications when the app is closed</span></div>
     <button class="sec tiny" id="pushTestBtn" type="button" style="margin-top:.5rem">🔔 Send test notification</button>
     <small class="insight2">On iPhone, first add Tracky to the Home Screen.</small></div>
+  <div class="fg"><label>Reminders to keep you on track</label><div id="ntBox"></div><small class="insight2">Phone notifications must be on. Turn off any you do not want.</small></div>
   <div class="fg"><label>Backup</label><div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="sec tiny" type="button" onclick="shareBackup()">⬇ Export</button><button class="sec tiny" type="button" onclick="$('importFile').click()">⬆ Import</button><button class="sec tiny" type="button" onclick="dataCheck()">🧪 Check my data</button><button class="sec tiny" type="button" onclick="openDataPanel()">🛡️ Data and privacy</button></div><small class="insight2" id="bkInfo"></small><div id="snapList" style="margin-top:.5rem"></div></div>
   <div class="fg"><label>AI coach</label>
     <input type="password" id="gKeyInput" class="in" style="width:100%;margin-bottom:.6rem" autocomplete="off" placeholder="Gemini API key (prototype only; a server proxy is safer for public release)">
@@ -1967,6 +1968,6 @@ html.ov-lock,html.ov-lock body{overflow:hidden!important;overscroll-behavior:non
 <script>try{var __r=JSON.parse(localStorage.getItem('trackyResume')||'null');if(__r&&Date.now()-__r.t<43200000)document.documentElement.classList.add('resume')}catch(e){}</script><div id="splash" aria-label="Tracky is loading"><div class="sp-glow"></div><div class="sp-logo"><i class="sp-ring"></i><i class="sp-ring r2"></i><img src="icons/icon-512.png" alt="Tracky logo"></div><div class="sp-word" aria-hidden="true"><i>T</i><i>R</i><i>A</i><i>C</i><i>K</i><i>Y</i></div><div class="sp-tag">Build · Track · Coach</div><div class="sp-bar"><i></i></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=22d29696" defer></script>
+<script src="app.js?v=3b15bf08" defer></script>
 </body>
 </html>
