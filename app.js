@@ -1091,6 +1091,13 @@ Later|بعدين|Plus tard
 Start|ابدأ|Commencer
 Monthly check-in|الفحص الشهري|Bilan mensuel
 Weight, a photo and 3 quick questions. See how you progressed.|الوزن وصورة و3 أسئلة سريعة. شوف اتقدمت قد إيه.|Poids, une photo et 3 questions. Voyez vos progrès.
+Getting started|ابدأ من هنا|Pour commencer
+Hide|إخفاء|Masquer
+Create your training plan|اعمل خطة التمرين بتاعتك|Créez votre programme
+Finish your first workout|خلّص أول تمرين|Terminez votre première séance
+Log your first meal|سجّل أول وجبة|Enregistrez votre premier repas
+Add your weight|سجّل وزنك|Ajoutez votre poids
+Simple mode|الوضع المبسّط|Mode simple
 Still waiting for you. It takes one minute.|لسه مستنيك. بياخد دقيقة.|Il vous attend toujours. Une minute suffit.
 Your monthly check-in is waiting. It takes one minute.|فحصك الشهري مستنيك. بياخد دقيقة.|Votre bilan mensuel vous attend. Une minute suffit.
 Abbreviations|اختصارات|Abréviations
@@ -2620,7 +2627,7 @@ function rankOf(lv){
   return Object.assign({}, r, {i, div, next:nx || null});
 }
 const RANK_WEEKS = [0,3,8,16,28,44,64,90];
-const goodWeeks = () => { const per = {}; sessions.forEach(x => { const k = localKey(x.date), w = weekStart(k); (per[w] = per[w] || new Set()).add(k); }); (progress.freezes || []).forEach(k => { const w = weekStart(k); if (per[w]) per[w].add(k); }); return Object.values(per).filter(v => v.size >= weekGoal()).length; };
+let goodWeeks = () => goodWeeks0(); const goodWeeks0 = () => { const per = {}; sessions.forEach(x => { const k = localKey(x.date), w = weekStart(k); (per[w] = per[w] || new Set()).add(k); }); (progress.freezes || []).forEach(k => { const w = weekStart(k); if (per[w]) per[w].add(k); }); return Object.values(per).filter(v => v.size >= weekGoal()).length; };
 const rankText = r => tr(r.n) + (r.div ? ' ' + ROMAN[r.div] : '');
 function weekAgg(list = sessions){
   const w = {};
@@ -5825,11 +5832,12 @@ function toggleFreeze(){
 }
 function renderHome(){
   const box = $('homeBox'); if (!box) return;
-  if (!state.days.length){ box.innerHTML = '<div class="homecard"><h2>Welcome to Tracky</h2><p>Create your first training day and start logging.</p><button class="startbtn" onclick="document.querySelector(\'.tab[data-tab=builder]\').click()">🛠️ Create my plan</button></div>'; return; }
+  const gs = gsHtml();
+  if (!state.days.length){ box.innerHTML = gs + '<div class="homecard"><h2>Welcome to Tracky</h2><p>Create your first training day and start logging.</p><button class="startbtn" onclick="document.querySelector(\'.tab[data-tab=builder]\').click()">🛠️ Create my plan</button></div>'; return; }
   const nxt = state.days.find(d => d.id === nextDayId()) || state.days[0], dn = doneTodayDay(), day = dn || nxt, exs = (dn ? nxt : day).exercises || [], r = rpg(), wk = weekAgg()[weekStart(todayKey())] || {days:new Set()}, goal = weekGoal(), today = todayKey();
   const done = !!dn, last = sessions.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).pop();
   const ckb = (ckDue() && settings.weighSnooze !== todayKey()) ? `<div class="ckbanner"><div class="ckb-t"><b>📅 ${escapeHTML(tr('Monthly check-in'))}</b><small>${escapeHTML(tr(settings.ckSkips ? 'Still waiting for you. It takes one minute.' : 'Weight, a photo and 3 quick questions. See how you progressed.'))}</small></div><div class="ckb-b"><button type="button" onclick="openCheckin()">${escapeHTML(tr('Start'))}</button><button type="button" class="sec tiny" onclick="skipCheckin()">${escapeHTML(tr('Later'))}</button></div></div>` : '';
-  box.innerHTML = ckb + mvHintHtml() + (done
+  box.innerHTML = gs + ckb + mvHintHtml() + (done
     ? `<div class="homecard"><small>${tr('Done today ✅')}</small><h2>${escapeHTML(day.name)}</h2>
     <p>⭐ ${tr('Up next')}: <b>${escapeHTML(nxt.name)}</b> · ${exs.length} ${tr('exercises')}${exs.length ? ' · ' + exs.slice(0,2).map(e => escapeHTML(e.name)).join(', ') + (exs.length > 2 ? '…' : '') : ''}</p>
     <button class="startbtn" onclick="startToday('${nxt.id}')">▶ ${tr('Start')} ${escapeHTML(nxt.name)}</button>
@@ -12500,7 +12508,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v142';
+const APP_VER = 'tracky-v144';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -12918,6 +12926,40 @@ function wcOpen(wk){
 document.addEventListener('click', e => { const c = e.target.closest('#wcGrid [data-wc]'); if (c){ wcOpen(c.dataset.wc); return; } if (e.target.closest('#wcAll')){ WC.all = true; renderWC(); } });
 { const _rp = renderProgress; renderProgress = function(){ _rp(); try { renderWC(); } catch(e){ console.warn('cards', e); } }; }
 setTimeout(() => { try { const W = wcAll(), cur = weekStart(todayKey()), k = Object.keys(W).filter(x => x !== cur && W[x].n).sort().pop(); if (k && !(settings.wcOpened || {})[k] && settings.wcToast !== k){ settings.wcToast = k; save(); showToast('🃏 ' + tr('New weekly card unlocked')); } } catch(e){} }, 4000);
+
+/* ===== v144: getting-started checklist + simple mode ===== */
+function gsSteps(){
+  let meal = false; try { const d = (JSON.parse(window.NUT.dump()) || {}).days || {}; meal = Object.keys(d).some(k => (d[k].meals || []).length); } catch(e){}
+  return [
+    {ok: state.days.length > 0, t: 'Create your training plan', tab: 'builder'},
+    {ok: sessions.length > 0, t: 'Finish your first workout', tab: 'train'},
+    {ok: meal, t: 'Log your first meal', tab: 'food'},
+    {ok: bodyLog.length > 0, t: 'Add your weight', tab: 'progress'}
+  ];
+}
+function gsHtml(){
+  if (settings.gsHide) return '';
+  const st = gsSteps(), n = st.filter(x => x.ok).length;
+  if (n === st.length){ settings.gsHide = 1; save(); return ''; }
+  return `<div class="gscard"><div class="gsh"><b>${escapeHTML(tr('Getting started'))}</b><span>${n}/${st.length}</span><button type="button" class="gsx" aria-label="${escapeHTML(tr('Hide'))}" onclick="gsHide()">✕</button></div><div class="gsbar"><i style="width:${n / st.length * 100}%"></i></div>`
+    + st.map(x => `<button type="button" class="gsr${x.ok ? ' ok' : ''}" ${x.ok ? 'disabled' : `onclick="document.querySelector('.tab[data-tab=${x.tab}]').click()"`}><span class="gsc">${x.ok ? '✓' : ''}</span>${escapeHTML(tr(x.t))}</button>`).join('') + '</div>';
+}
+function gsHide(){ settings.gsHide = 1; save(); renderHome(); }
+function applySimple(){ document.body.classList.toggle('simple', !!settings.simple); const b = $('simpleBtn'); if (b) b.textContent = (settings.simple ? '✅ ' : '◻️ ') + tr('Simple mode'); }
+function toggleSimple(){ settings.simple = !settings.simple; save(); applySimple(); try { renderHome(); } catch(e){} }
+document.addEventListener('DOMContentLoaded', () => { const b = $('simpleBtn'); if (b) b.addEventListener('click', toggleSimple); applySimple(); });
+if (document.readyState !== 'loading'){ const b = $('simpleBtn'); if (b) b.addEventListener('click', toggleSimple); applySimple(); }
+/* ===== v143: speed. rpg() / rpgXP() re-read the whole history on every call (once per store item, once per mascot frame ...). Keep the answer until the data really changes. ===== */
+{ let rev = 0, xr = null, xk = '', xt = 0, pr = null, pk = '', pt = 0;
+  const sig = () => { let v = 0, st = 0; for (const s of sessions){ v += s.volume || 0; st += (s.exercises || []).length; }
+    let pl = 0; try { pl = JSON.stringify(progress).length; } catch(e){}
+    return rev + '|' + sessions.length + '|' + v + '|' + st + '|' + goals.filter(g => g.completedAt).length + '|' + pl + '|' + (progress.freezes || []).length + '|' + weekGoal() + '|' + todayKey(); };
+  const _sv = save; save = function(){ rev++; return _sv.apply(this, arguments); };
+  const _rx = rpgXP; rpgXP = function(until){ if (until) return _rx.apply(this, arguments); const n = performance.now(), k = sig(); if (xk === k && n - xt < 4000) return xr; xr = _rx.call(this); xk = k; xt = n; return xr; };
+  const zmemo = f => { let r, k = '', t = 0, has = false; return function(){ if (arguments.length) return f.apply(this, arguments); const n = performance.now(), kk = sig(); if (has && k === kk && n - t < 4000) return r; r = f.call(this); k = kk; t = n; has = true; return r; }; };
+  try { prTotal = zmemo(prTotal); goodWeeks = zmemo(goodWeeks0); } catch(e){ console.warn('memo', e); }
+  const _rp = rpg; rpg = function(){ const n = performance.now(), k = sig(); if (pk === k && n - pt < 4000 && pr) return Object.assign({}, pr); const r = _rp.apply(this, arguments); pr = r; pk = k; pt = n; return Object.assign({}, r); };
+}
 
 /* ===== v141: shareable image cards (workout, week, streak) ===== */
 function cardAccent(){ const k = settings.accent; if (k === 'custom' && /^#[0-9a-f]{6}$/i.test(settings.accentHex || '')) return accFromHex(settings.accentHex, true); return (ACCENTS[k] || ACCENTS.brass)[1]; }
