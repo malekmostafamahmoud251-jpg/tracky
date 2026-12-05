@@ -9618,8 +9618,14 @@ function applyAccent(){
   pop.addEventListener('click', e => { const b = e.target.closest('[data-acc]'); if (!b) return; settings.accent = b.dataset.acc; save(); applyAccent(); });
   $('accPick').addEventListener('input', e => { settings.accent = 'custom'; settings.accentHex = e.target.value; applyAccent(); });
   $('accPick').addEventListener('change', e => { settings.accent = 'custom'; settings.accentHex = e.target.value; save(); applyAccent(); });
+  if (window.IntersectionObserver) new IntersectionObserver(en => { if (!en[0].isIntersecting) pop.classList.remove('open'); }).observe($('accBtn'));
   applyAccent();
 })();
+/* v142: while any pop-up sheet is open, the page behind it must not scroll */
+{ const root = document.documentElement; let q = 0;
+  const sync = () => { q = 0; root.classList.toggle('ov-lock', !!document.querySelector('.overlay.active')); };
+  new MutationObserver(() => { if (!q) q = requestAnimationFrame(sync); }).observe(document.body, {subtree:true, attributes:true, attributeFilter:['class']});
+  sync(); }
 COLORS.push('#e9c46a', '#4cc9f0', '#8ac926', '#ff6b35');
 function freshDayColor(){ const used = new Set((state.days || []).map(d => d.color)); return COLORS.find(c => !used.has(c)) || COLORS[(state.days || []).length % COLORS.length]; }
 
@@ -12494,7 +12500,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v141';
+const APP_VER = 'tracky-v142';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
