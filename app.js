@@ -6398,7 +6398,8 @@ const strideRatio = c => c <= 100 ? .35 + .0006 * Math.max(0, c) : c <= 140 ? .4
 const stepLenAt = c => { const b = c < 85 ? 0 : c < 110 ? 1 : c < 135 ? 2 : 3, cal = +((progress.stepCal || [])[b]) || 0; return cal > .3 && cal < 1.4 ? cal : heightM() * strideRatio(c); };   // step length: measured with GPS when available, else height x cadence model
 /* Energy cost: the ACSM equations used by pro fitness apps. VO2 (ml/kg/min) from speed; walking and running have different curves, blended between 6.4 and 8 km/h. Returns gross MET (resting = 1), callers subtract 1 for net active kcal. */
 /* v139: the textbook walking coefficient (0.1 ml O2/kg/min per m/min) runs high for everyday walking; 0.088 sits inside the measured range and lands within ~3% of a wrist-worn tracker on the same day (338 vs 288 kcal at 9.9k steps before). Running keeps 0.2. */
-const WALK_K = .088;
+/* v145: 0.088 still ran ~65% above a wrist tracker on a 2.6k-step day (124 vs 75 kcal); the tracker is steady at ~0.029 kcal/step across days, so 0.075 (net 0.36 kcal/kg/km) is used. The Android notification fallback uses the same 0.36. */
+const WALK_K = .075;
 function metAt(v){ const S = Math.max(0, v) * 1000 / 60, walk = WALK_K * S, run = .2 * S, w = v <= 6.4 ? 0 : v >= 8 ? 1 : (v - 6.4) / 1.6; return 1 + (walk + (run - walk) * w) / 3.5; }
 /* v120: "1 MET" is not the same for everyone. Standard tables assume 1 kcal/kg/h; your own resting rate (Mifflin-St Jeor from weight, height, age, sex) is used when known, kept within -15%..+10% so a typo can't skew it. */
 function rmrK(){ try { const b = body(); if (b.kg > 30 && b.cm > 120 && b.age > 10 && b.sex){ const r = (10 * b.kg + 6.25 * b.cm - 5 * b.age + (b.sex === 'male' ? 5 : -161)) / (24 * b.kg); return Math.max(.85, Math.min(1.1, r)); } } catch(_){} return 1; }
@@ -12508,7 +12509,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v144';
+const APP_VER = 'tracky-v145';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
