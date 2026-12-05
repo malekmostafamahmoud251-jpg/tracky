@@ -449,6 +449,7 @@ Plate Calculator|حاسبة الأقراص|Calculateur de disques
 Target weight (kg)|الوزن المطلوب (كجم)|Poids cible (kg)
 Bar (kg)|الباربل (كجم)|Barre (kg)
 Close|إغلاق|Fermer
+Foods you create are checked by AI and added to the shared database for everyone. Only the name and nutrition are sent.|الأكلات اللي بتضيفها بيراجعها الذكاء الاصطناعي وبتتضاف لقاعدة الأكل للكل. بيتبعت الاسم والقيم الغذائية بس.|Les aliments que vous créez sont vérifiés par l'IA et ajoutés à la base commune. Seuls le nom et les valeurs nutritionnelles sont envoyés.
 Volume:|الحجم:|Volume :
 Sets:|المجموعات:|Séries :
 kg|كجم|kg
@@ -9129,6 +9130,7 @@ async function myxLearn(){
           settings.myEx[k] = {n, m:it.muscle, e:eq, a:ar}; settings.customMu = settings.customMu || {}; if (!settings.customMu[k]) settings.customMu[k] = [MYX_FINE[it.muscle]]; try { MV_CACHE.delete(k); } catch(_){} if (myxAdd(n, it.muscle, eq, ar)) added.push(n); });
       } catch(_){} finally { window._askTemp = prev === undefined ? null : prev; window._askGen = prevG; window._askHedge = false; }
     }
+    try { added.forEach(n => { const o = settings.myEx[myxKey(n)]; if (o && APP_CONFIG.coachUrl) fetch(pushUrl('/foods/exercise'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ex:{n:o.n, m:o.m, e:o.e, a:o.a || ''}})}).catch(() => {}); }); } catch(e){}   // v146: exercises you use are shared too (name + muscle + equipment)
     if (added.length){ save(); showToast('📚 ' + (LANG === 'ar' ? 'اتضافت للمكتبة: ' : 'Added to your library: ') + added.slice(0, 3).join('، ') + (added.length > 3 ? ' +' + (added.length - 3) : '')); }
   } finally { MYX_BUSY = false; }
 }
@@ -11079,8 +11081,9 @@ async function smartFetch(q){
   smartBusy = ''; try { if (typeof FM !== 'undefined' && FM && FM.q && FM.q.trim() === q) fmList(); } catch(e){}
 }
 function contributeFood(f){
-  if (!(NU.set && NU.set.share) || !APP_CONFIG.coachUrl) return;
-  try { fetch(pushUrl('/foods/contribute'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({food:{ar:f.ar, en:f.en, e:f.e, cal:f.cal, p:f.p, c:f.c, f:f.f}})}).catch(() => {}); } catch(e){}
+  if (!APP_CONFIG.coachUrl) return;   // v146: foods you create are always shared (checked by the AI first); no switch
+  const nm = x => String(x || '').toLowerCase().trim(); if (Object.values(FOODS).some(b => (nm(b.en) && nm(b.en) === nm(f.en)) || (nm(b.ar) && nm(b.ar) === nm(f.ar)))) return;   // v145: already in the built-in list
+  try { fetch(pushUrl('/foods/contribute'), {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({food:{ar:f.ar, en:f.en, e:f.e, cal:f.cal, p:f.p, c:f.c, f:f.f, sv:f.sv ? f.sv[1] : 0}})}).then(r => r.json()).then(j => { if (j && j.status === 'added') setTimeout(fetchExtra, 1500); }).catch(() => {}); } catch(e){}
 }
 function foodPushState(){
   const r = NU.set && NU.set.rem; if (!r || !r.on) return null;
@@ -11557,7 +11560,7 @@ function goalsView(){
   <div class="nf-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">${tin('rmB', 'Breakfast', R.b)}${tin('rmL', 'Lunch', R.l)}${tin('rmD', 'Dinner', R.d)}</div>
   <label class="nf-chk"><input type="checkbox" id="rmW"${R.w !== false ? ' checked' : ''}> <span>${I('Remind me about water')}</span></label><label class="nf-chk"><input type="checkbox" id="rmP"${R.p !== false ? ' checked' : ''}> <span>${I('Warn me in the evening if protein is low')}</span></label>
   <small class="insight2">${APP_CONFIG.coachUrl ? I('You only get a reminder if the meal is not logged yet. Works when the app is closed.') : I('Needs the Tracky Worker (coachUrl).')}</small><button type="button" data-a="saveRem">${I('Save reminders')}</button></div>`;
-  h += `<div class="card"><h3>🌐 ${I('Food database')}</h3><label class="nf-chk"><input type="checkbox" id="shOn"${NU.set.share ? ' checked' : ''}> <span>${I('Share the foods I create (name and nutrition only) to improve the database')}</span></label><small class="insight2">${I('Nothing about you is sent. Off by default.')}</small></div>`;
+  h += `<div class="card"><h3>🌐 ${I('Food database')}</h3><small class="insight2">${I('Foods you create are checked by AI and added to the shared database for everyone. Only the name and nutrition are sent.')}</small></div>`;
   h += `<div class="card"><h3>🗂️ ${I('Your data')}</h3><div class="nf-row"><button type="button" class="sec" data-tone="none" data-a="csv">⬇️ ${I('Export food log (CSV)')}</button><button type="button" class="sec dng" data-tone="none" data-a="wipe">🗑️ ${I('Delete all food data')}</button></div></div>`;
   return h;
 }
@@ -11936,7 +11939,7 @@ function reportHtml(k){
   const R = reportData(k), {tot, tg, mc, byMeal, low} = R, kc = tot.cal || 1;
   const sp = [['Protein', tot.p * 4, 'p', tot.p, tg.p], ['Carbs', tot.c * 4, 'c', tot.c, tg.c], ['Fat', tot.f * 9, 'f', tot.f, tg.f]], se = sp.reduce((a, b) => a + b[1], 0) || 1;
   const diff = tot.cal - tg.kcal, ok = Math.abs(diff) <= tg.kcal * .1;
-  let h = `<h2>📋 <span>${I('Daily report')}</span></h2><small class="insight2">${E(dLabel(k))}</small>`;
+  let h = `<div class="rp-hd"><h2>📋 <span>${I('Daily report')}</span></h2><button type="button" class="rp-x" data-a="rpclose" aria-label="${I('Close')}">✕</button></div><small class="insight2">${E(dLabel(k))}</small>`;
   h += `<div class="rp-top"><div><b>${fmt(tot.cal)}</b><small>${I('eaten')}</small></div><div><b>${fmt(tg.kcal)}</b><small>${I('goal')}</small></div><div class="${ok ? 'ok' : 'wr'}"><b>${diff > 0 ? '+' : ''}${fmt(diff)}</b><small>${ok ? I('on target') : (diff > 0 ? I('over') : I('under'))}</small></div></div>`;
   h += `<div class="rp-sh">${I('Macros')}</div><div class="rp-split">${sp.map(s => `<i class="${s[2]}" style="flex:${Math.max(1, s[1] / se * 100).toFixed(0)}"></i>`).join('')}</div><div class="card nf-macros" style="margin:6px 0">${bar('Protein', tot.p, tg.p, 'p')}${bar('Carbs', tot.c, tg.c, 'c')}${bar('Fat', tot.f, tg.f, 'f')}</div><small class="insight2">${sp.map(s => I(s[0]) + ' ' + Math.round(s[1] / se * 100) + '%').join(' · ')}</small>`;
   h += `<div class="rp-sh">${I('Meals')}</div><div class="rp-meals">${byMeal.map(m => `<div><span>${m.em}</span><b>${fmt(m.kcal)}</b><small>${I(m.nm)}</small></div>`).join('')}</div>`;
@@ -11951,7 +11954,7 @@ function reportHtml(k){
 const RK = 'trackyReportDay';
 function openReport(k){
   k = k || todayKey(); const b = mkModal('modalReport', 'padding-bottom:1.2rem'); b.innerHTML = reportHtml(k);
-  if (!b.dataset.init){ b.dataset.init = 1; b.addEventListener('click', e => { const el = e.target.closest('[data-a="repask"]'); if (el){ closeModal('modalReport'); window.nutAsk(T('Review my day: calories, macros, vitamins and minerals. What should I fix tomorrow?', 'راجع يومي: السعرات والماكروز والفيتامينات والمعادن. إيه اللي أصلحه بكرة؟')); } }); }
+  if (!b.dataset.init){ b.dataset.init = 1; b.addEventListener('click', e => { if (e.target.closest('[data-a="rpclose"]')){ closeModal('modalReport'); return; } const el = e.target.closest('[data-a="repask"]'); if (el){ closeModal('modalReport'); window.nutAsk(T('Review my day: calories, macros, vitamins and minerals. What should I fix tomorrow?', 'راجع يومي: السعرات والماكروز والفيتامينات والمعادن. إيه اللي أصلحه بكرة؟')); } }); }
   b.dataset.k = k; $('modalReport').classList.add('active'); try { localStorage.setItem(RK, k); } catch(e){}
 }
 function maybeReport(){
@@ -12509,7 +12512,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v145';
+const APP_VER = 'tracky-v146';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
