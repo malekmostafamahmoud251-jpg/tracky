@@ -4435,7 +4435,7 @@ $('workoutGrid').addEventListener('change', e => {
   if (f === 'reps'){ const r = parseReps(inp.value); s.reps = r.total; if (r.text) s.repsText = r.text; else delete s.repsText; }
   if ((f === 'weight' || f === 'reps') && !s.warm){ const j = +inp.dataset.s, item = inp.closest('.ex');   // later sets you have not touched follow your change
     d.sets.forEach((q, k) => { if (k <= j || q.done || q.warm || q.drop) return; if (f === 'weight' && q.weight === oldW && s.weight !== oldW){ q.weight = s.weight; const i2 = item && item.querySelector(`input[data-f=weight][data-s="${k}"]`); if (i2) i2.value = toDisp(q.weight); } if (f === 'reps' && !s.repsText && !q.repsText && q.reps === oldR && s.reps !== oldR){ q.reps = s.reps; const i3 = item && item.querySelector(`input[data-f=reps][data-s="${k}"]`); if (i3) i3.value = String(q.reps); } }); }
-  if (f === 'done'){ s.done = inp.checked; inp.closest('.srow').classList.toggle('done', s.done); if (s.done){ if (!workoutTimerStartedAt) startWorkoutTimer(); spark(inp); try { const x0 = inp.closest('.ex'), dd0 = x0 && state.days.find(q => q.id === x0.dataset.d), e0 = dd0 && dd0.exercises[+x0.dataset.i]; livePR(d, s, e0 && e0.name); } catch(_){} const ex = inp.closest('.ex'); if (ex && [...ex.querySelectorAll('input[data-f=done]')].every(c => c.checked)){ ex.classList.add('exdone'); buzz([20,40,30]); setTimeout(() => ex.classList.remove('exdone'), 750); } }
+  if (f === 'done'){ s.done = inp.checked; inp.closest('.srow').classList.toggle('done', s.done); if (s.done){ if (!workoutTimerStartedAt) startWorkoutTimer(); spark(inp); try { pfxHit(inp, s); } catch(_){} try { const x0 = inp.closest('.ex'), dd0 = x0 && state.days.find(q => q.id === x0.dataset.d), e0 = dd0 && dd0.exercises[+x0.dataset.i]; livePR(d, s, e0 && e0.name); } catch(_){} const ex = inp.closest('.ex'); if (ex && [...ex.querySelectorAll('input[data-f=done]')].every(c => c.checked)){ ex.classList.add('exdone'); buzz([20,40,30]); setTimeout(() => ex.classList.remove('exdone'), 750); } }
     if (s.done && !s.warm){ buzz(15); const xx = inp.closest('.ex'), dd = state.days.find(q => q.id === xx.dataset.d), ee = dd && dd.exercises[+xx.dataset.i]; if (!d.ss && settings.restAuto !== false) startRest((ee && ee.rest) || settings.rest || 90); } }
   if (f === 'done') DRAFT_NOTE = 0; { const bar = $('draftBar'); if (bar && f === 'done') bar.remove(); } updCmp(inp.closest('.ex')); saveDraft();
   updateStats();
@@ -4572,7 +4572,7 @@ function showDone(d){
   $('doneBody').innerHTML = `<div class="dstats"><div>${d.exs}<small>${d.exs === 1 ? 'exercise' : 'exercises'}</small></div><div>${d.sets}<small>${d.sets === 1 ? 'set' : 'sets'}</small></div><div>${Math.round(toDisp(d.vol))}<small>${unitName()} moved</small></div>${d.xp ? `<div>+${d.xp}<small>XP</small></div>` : ''}</div>`
     + (d.prs.length ? `<div class="dpr">🏅 New PR: ${escapeHTML(d.prs.join(', '))}</div>` : '');
   const m = $('modalDone'); m.classList.remove('active'); void m.offsetWidth; m.classList.add('active'); buzz([40, 30, 80]); chime('done');
-  confetti(d.prs.length ? 150 : 70, .5, .3, d.prs.length ? 1.2 : .9); try { pfxPlay('coinCollect', {at:'top', opts:{count: Math.min(24, 6 + d.sets), from: d.xp || 0}}); } catch(e){}
+  confetti(d.prs.length ? 150 : 70, .5, .3, d.prs.length ? 1.2 : .9); try { pfxPlay('coinCollect', {at:'top', opts:{count: Math.min(24, 6 + d.sets), from: d.xp || 0}}); pfxBossCheck(); } catch(e){}
   if (window.applyLang) applyLang($('modalDone'));
 }
 function userKg(){ const l = bodyLog.slice().sort((a,b) => String(a.date).localeCompare(String(b.date))).pop(); return (l && +l.kg) || (settings.profile && +settings.profile.weight) || 75; }
@@ -4661,7 +4661,7 @@ $('rsSave').onclick = () => {
 $('rsTest').onclick = () => { const a = settings.restSound, b = settings.restVib; settings.restSound = $('rsSound').checked; settings.restVib = $('rsVib').checked; beep(); settings.restSound = a; settings.restVib = b; };
 function startRest(n){ restTotal = n; restEnd = Date.now() + n * 1000; $('timer').classList.remove('on'); void $('timer').offsetWidth; $('timer').classList.add('on'); clearInterval(restT); tickRest(); restT = setInterval(tickRest, 250); }
 function tickRest(){
-  const left = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
+  const left = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000)); try { pfxRestDraw(left); } catch(e){}
   $('timerNum').textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
   $('timerBar').style.width = (restTotal > 0 ? Math.max(0, Math.min(100, left / restTotal * 100)) : 0) + '%';
   $('timer').classList.toggle('warn', left > 0 && left <= 5);
@@ -6495,7 +6495,7 @@ function addSteps(n){ const k = todayKey(); if (STEP.day && STEP.day !== k) setT
   if (!STEP.sv) STEP.sv = setTimeout(() => { STEP.sv = 0; save(); }, 8000);
   if (!STEP.ui) STEP.ui = setTimeout(() => { STEP.ui = 0; stepLive(); }, 400);
   if (!STEP.nq) STEP.nq = setTimeout(() => { STEP.nq = 0; stepNotify(); }, 6000); }
-function stepLive(){ const k = todayKey(), a = $('stepN'); if (!a) return; try { const c = $('stepCoach'); if (c && !c.contains(document.activeElement)) { const h = stepCoachHtml(); if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; } } } catch(_){} const T = dayTotals(k); try { const g = stepGoal(); if (T.steps >= g && g > 0 && progress.stepFx !== k){ if (progress.stepFx !== undefined || T.steps - g < 400){ confetti(120, .5, .3, 1.1); buzz([60, 40, 120]); showToast('🎉 ' + (LANG === 'ar' ? 'حققت هدف الخطوات!' : 'Step goal reached!')); } progress.stepFx = k; save(); } } catch(_){} a.textContent = T.steps.toLocaleString(); $('stepK').textContent = T.kcal; $('stepG').textContent = T.gym; $('stepT').textContent = T.total; if ($('stepO')) $('stepO').textContent = T.other; $('stepKm').textContent = T.km.toFixed(2); if ($('stepV')) $('stepV').textContent = T.v.toFixed(1); if ($('stepPL')) $('stepPL').textContent = paceLabel(T.v, T.share); if ($('stepWT')) $('stepWT').textContent = Math.round(T.sec / 60); if ($('stepAP')) $('stepAP').textContent = paceMin(T.v); { const g = stepGoal(), br = $('stepBar'); if (br && br.tagName.toLowerCase() === 'circle') br.style.strokeDashoffset = (2 * Math.PI * 54 * (1 - Math.min(1, g > 0 ? T.steps / g : 0))).toFixed(2); else if (br) br.style.width = Math.min(100, T.steps / g * 100) + '%'; const lf = $('stepLeft'); if (lf){ const ar = LANG === 'ar'; lf.innerHTML = T.steps >= g ? (ar ? '✅ حققت هدفك النهارده' : '✅ Goal reached today') : (ar ? 'باقي <b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> خطوة للهدف' : '<b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> steps to go'); } } }
+function stepLive(){ const k = todayKey(), a = $('stepN'); if (!a) return; try { const c = $('stepCoach'); if (c && !c.contains(document.activeElement)) { const h = stepCoachHtml(); if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; } } } catch(_){} const T = dayTotals(k); try { const g = stepGoal(); if (T.steps >= g && g > 0 && progress.stepFx !== k){ if (progress.stepFx !== undefined || T.steps - g < 400){ confetti(120, .5, .3, 1.1); try { pfxFireworks(); } catch(e){} buzz([60, 40, 120]); showToast('🎉 ' + (LANG === 'ar' ? 'حققت هدف الخطوات!' : 'Step goal reached!')); } progress.stepFx = k; save(); } } catch(_){} a.textContent = T.steps.toLocaleString(); $('stepK').textContent = T.kcal; $('stepG').textContent = T.gym; $('stepT').textContent = T.total; if ($('stepO')) $('stepO').textContent = T.other; $('stepKm').textContent = T.km.toFixed(2); if ($('stepV')) $('stepV').textContent = T.v.toFixed(1); if ($('stepPL')) $('stepPL').textContent = paceLabel(T.v, T.share); if ($('stepWT')) $('stepWT').textContent = Math.round(T.sec / 60); if ($('stepAP')) $('stepAP').textContent = paceMin(T.v); { const g = stepGoal(), br = $('stepBar'); if (br && br.tagName.toLowerCase() === 'circle') br.style.strokeDashoffset = (2 * Math.PI * 54 * (1 - Math.min(1, g > 0 ? T.steps / g : 0))).toFixed(2); else if (br) br.style.width = Math.min(100, T.steps / g * 100) + '%'; const lf = $('stepLeft'); if (lf){ const ar = LANG === 'ar'; lf.innerHTML = T.steps >= g ? (ar ? '✅ حققت هدفك النهارده' : '✅ Goal reached today') : (ar ? 'باقي <b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> خطوة للهدف' : '<b>' + Math.max(0, g - T.steps).toLocaleString() + '</b> steps to go'); } } }
 function stepMotion(e){
   const a = e.accelerationIncludingGravity; if (!a || a.x == null) return;
   const t = e.timeStamp || performance.now(), m = Math.hypot(a.x, a.y, a.z);
@@ -7636,7 +7636,7 @@ function restAlarm(){
 }
 beep = function(){ restAlarm(); };
 tickRest = function(){
-  const left = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
+  const left = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000)); try { pfxRestDraw(left); } catch(e){}
   $('timerNum').textContent = fmtT(left); $('timerBar').style.width = (restTotal > 0 ? Math.max(0, Math.min(100, left / restTotal * 100)) : 0) + '%'; $('timer').classList.toggle('warn', left > 0 && left <= 5);
   if (left !== RA.lastLeft){ RA.lastLeft = left; restBgMeta(left); }
   if (left <= 0){ const late = Date.now() - restEnd; RA.fin = true; stopRest(); RA.fin = false; if (late < 20000){ restAlarm(); showToast('⏱️ Rest over. Next set!'); } else { restBgStop(); showToast('⏱️ Your rest timer finished'); } }
@@ -12569,7 +12569,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v149';
+const APP_VER = 'tracky-v151';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -12718,6 +12718,7 @@ function ghostResult(win, r, g){
   const old = $('ghRes'); if (old) old.remove(); const N = v => Math.round(toDisp(v)).toLocaleString(), u = isLb() ? 'lb' : 'kg';
   const you = r.you || 0, gh = r.fd || r.gst || 0, diff = Math.abs(you - gh), pct = gh ? Math.round(diff / gh * 100) : 0;
   const ghost = `<svg class="gr-ghost" viewBox="0 0 120 130" aria-hidden="true"><defs><linearGradient id="ggr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${win ? '#eaf6ff' : '#ffd0e6'}"/><stop offset="1" stop-color="${win ? '#8fb8ff' : '#ff5fa2'}"/></linearGradient></defs><path d="M12 118V54C12 26 33 8 60 8s48 18 48 46v64l-14-12-13 12-13-12-13 12-13-12-13 12z" fill="url(#ggr)" opacity=".95"/>${win ? '<path d="M38 52l14 8M38 60l14-8M70 52l14 8M70 60l14-8" stroke="#1a2b66" stroke-width="4" stroke-linecap="round"/><path d="M48 84q12-9 24 0" stroke="#1a2b66" stroke-width="4.5" fill="none" stroke-linecap="round"/>' : '<ellipse cx="46" cy="54" rx="7" ry="9" fill="#2a0a1c"/><ellipse cx="74" cy="54" rx="7" ry="9" fill="#2a0a1c"/><path d="M42 80q18 20 36 0z" fill="#2a0a1c"/><path d="M44 80h32" stroke="#fff" stroke-width="3"/>'}</svg>`;
+  try { pfxClash(win); } catch(e){}
   const d = document.createElement('div'); d.id = 'ghRes'; d.className = win ? 'win' : 'lose'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-live', 'polite');
   d.innerHTML = (win ? '<div class="gr-rays"></div><canvas></canvas>' : '<div class="gr-rain"></div>') + `<div class="gr-stage">${ghost}${win ? '<div class="gr-trophy">🏆</div>' : ''}</div>
     <div class="gr-t">${win ? tr('YOU BEAT THE GHOST!') : tr('THE GHOST WON')}</div>
@@ -13042,10 +13043,48 @@ function pfxPlay(name, o){
   o = o || {}; if (!animOn() || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
   if (PFX_RUN.act.filter(a => a.once).length >= 3) return;
   const r = pfxMake(name, o); if (!r) return;
-  const k = Math.max(1, Math.min(4, Math.floor(Math.min(innerWidth * .96 / r.w, innerHeight * .6 / r.h)))), cv = r.cv;
-  const top = o.at === 'top' ? Math.max(8, innerHeight * .1) : o.at === 'low' ? innerHeight * .62 - r.h * k / 2 : innerHeight * .42 - r.h * k / 2;
-  cv.style.cssText = `position:fixed;left:${Math.round((innerWidth - r.w * k) / 2)}px;top:${Math.round(top)}px;width:${r.w * k}px;height:${r.h * k}px;image-rendering:pixelated;pointer-events:none;z-index:100002`;
+  const k = Math.max(1, Math.min(o.k || 4, Math.floor(Math.min(innerWidth * .96 / r.w, innerHeight * .6 / r.h)))), cv = r.cv;
+  const top = o.y != null ? o.y - r.h * k : o.at === 'top' ? Math.max(8, innerHeight * .1) : o.at === 'low' ? innerHeight * .62 - r.h * k / 2 : innerHeight * .42 - r.h * k / 2;
+  cv.style.cssText = `position:fixed;left:${Math.round(o.x != null ? Math.max(0, Math.min(innerWidth - r.w * k, o.x - r.w * k / 2)) : (innerWidth - r.w * k) / 2)}px;top:${Math.round(top)}px;width:${r.w * k}px;height:${r.h * k}px;image-rendering:pixelated;pointer-events:none;z-index:100002`;
   cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
+}
+/* a finished set hits the boss: its volume floats up as a pixel damage number from the tick box */
+function pfxHit(inp, s){
+  const v = (+s.weight || 0) * (+s.reps || 0); if (!(v > 0) || s.warm || !animOn()) return;
+  const r = inp.getBoundingClientRect(); pfxPlay('damageNumber', {k: 2, x: r.left + r.width / 2, y: r.top, opts: {text: '-' + Math.round(toDisp(v))}});
+}
+/* the rest timer holds a tiny pixel flame that burns down as the rest runs out */
+let REST_FL = null;
+function pfxRestDraw(left){
+  if (!animOn()) return; const T = $('timer'); if (!T) return;
+  if (!REST_FL || !REST_FL.isConnected){ REST_FL = document.createElement('canvas'); REST_FL.width = 11; REST_FL.height = 17; REST_FL.style.cssText = 'width:22px;height:34px;image-rendering:pixelated;margin:-4px 2px -2px 0;flex:none'; T.insertBefore(REST_FL, T.firstChild.nextSibling); }
+  const frac = restTotal > 0 ? Math.max(.2, Math.min(1, left / restTotal)) : 1; pfxFlameDraw(REST_FL, performance.now() / 1000, left > 0 && left <= 5 ? 6 : 1, frac);
+}
+function pfxBossCheck(){
+  const bi = bossInfo(), wk = weekStart(todayKey()); progress.bossSeen = progress.bossSeen || {}; if (!bi.dead || progress.bossSeen[wk]) return;
+  progress.bossSeen[wk] = 1; save(); setTimeout(() => { pfxPlay('chestOpen', {at:'low'}); showToast('👹 ' + (LANG === 'ar' ? 'وقع الزعيم! افتح الصندوق من الرئيسية' : 'Boss defeated! Open the chest on Home')); }, 1400);
+}
+/* step goal: three pixel fireworks go up one after another */
+function pfxFireworks(){
+  if (!animOn()) return; const pal = pfxRamp(pfxAccent(), 9), gold = pfxRamp('#f5b92c', 9);
+  [[.28, .3, pal, 0], [.7, .24, gold, 450], [.5, .36, pal, 900]].forEach(f => setTimeout(() => { try { const r = pfxMake('fireworkBurst', {opts:{palette: f[2]}}); if (!r) return;
+    const k = Math.max(1, Math.min(3, Math.floor(Math.min(innerWidth * .9 / r.w, innerHeight * .5 / r.h)))); r.cv.style.cssText = `position:fixed;left:${Math.round(innerWidth * f[0] - r.w * k / 2)}px;top:${Math.round(innerHeight * f[1] - r.h * k / 2)}px;width:${r.w * k}px;height:${r.h * k}px;image-rendering:pixelated;pointer-events:none;z-index:100002`; document.body.appendChild(r.cv); } catch(e){} }, f[3]));
+}
+/* ghost race result: your shot and the ghost's shot fly at each other and meet in the middle */
+function pfxClash(win){
+  if (!animOn()) return; const W = 80, H = 20, k = 4, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  cv.style.cssText = `position:fixed;left:${Math.round((innerWidth - W * k) / 2)}px;top:${Math.round(innerHeight * .16)}px;width:${W * k}px;height:${H * k}px;image-rendering:pixelated;pointer-events:none;z-index:100002`; document.body.appendChild(cv);
+  const ctx = cv.getContext('2d'), me = pfxAccent(), gh = '#ff5a8a', hz = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); }, t0 = performance.now();
+  const iv = setInterval(() => {
+    const t = (performance.now() - t0) / 1000; ctx.clearRect(0, 0, W, H); if (t > 1.5 || !cv.isConnected){ clearInterval(iv); cv.remove(); return; }
+    const mid = W / 2, y = H / 2, px = (x, yy, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(yy), 1, 1); };
+    if (t < .55){ const p = t / .55, dx = p * (mid - 6);   // two bolts with a short pixel tail fly in
+      for (let i = 0; i < 9; i++){ const a = 1 - i / 9; ctx.globalAlpha = 1; px(dx - i, y, i < 2 ? '#fff' : me); px(dx - i, y - 1 + (i % 2 ? 0 : 0), i < 3 ? me : '#0000'); px(W - 1 - dx + i, y, i < 2 ? '#fff' : gh); px(W - 1 - dx + i, y + 1, i < 3 ? gh : '#0000'); } }
+    else { const p = (t - .55) / .9, R = 2 + p * 16, col = win ? me : gh;   // they meet: a ring of pixels and sparks flies out, the winner's color stays
+      if (p < .2){ for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) if (Math.abs(dx) + Math.abs(dy) <= 4) px(mid + dx, y + dy, '#fff'); }
+      for (let i = 0; i < 24; i++){ const ang = i / 24 * Math.PI * 2 + hz(i, 1) * .3, rr = R * (.7 + hz(i, 2) * .5); if (p < .85) px(mid + Math.cos(ang) * rr * 1.6, y + Math.sin(ang) * rr * .55, i % 3 ? col : '#fff'); }
+      if (p > .2 && p < .8) for (let i = 0; i < 5; i++) px(mid - 2 + i, y, col); }
+  }, 50);
 }
 /* the effects wear the app's own accent color so they belong to the UI */
 function pfxRamp(hex, n){
@@ -13058,10 +13097,10 @@ const PFX_THEMED = {levelUp:1, achievement:1, questComplete:1, critNumber:1, com
 function pfxTheme(name){ return PFX_THEMED[name] ? {palette: pfxRamp(pfxAccent(), 8)} : {}; }
 /* the streak flame is drawn by hand on a tiny grid: hard pixels, 4 colors, one shape that changes color as the streak grows */
 const PFX_FLC = [[1, ['#8f1218', '#e5322d', '#ff7a3a', '#ffd37a']], [3, ['#a8420a', '#f2761c', '#ffb02e', '#fff0a0']], [6, ['#a86f0c', '#f5b92c', '#ffe066', '#fffbe0']], [10, ['#13783a', '#3ccf6a', '#9bf5a8', '#eafff0']], [16, ['#0f6fa0', '#25b5e8', '#8ae6ff', '#eaffff']], [26, ['#4c2aa8', '#8b5cf6', '#c3a4ff', '#f4ecff']]];
-function pfxFlameDraw(cv, t, n){
+function pfxFlameDraw(cv, t, n, frac){
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height; let cols = PFX_FLC[0][1]; PFX_FLC.forEach(x => { if (n >= x[0]) cols = x[1]; });
   const img = ctx.createImageData(W, H), d = img.data, px = (x, y, c) => { if (x < 0 || y < 0 || x >= W || y >= H) return; const j = (y * W + x) * 4; d[j] = parseInt(c.slice(1, 3), 16); d[j + 1] = parseInt(c.slice(3, 5), 16); d[j + 2] = parseInt(c.slice(5, 7), 16); d[j + 3] = 255; };
-  const fh = H - 4, cx = (W - 1) / 2, hz = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const fh = Math.max(3, Math.round((H - 4) * (frac == null ? 1 : frac))), cx = (W - 1) / 2, hz = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
   const prof = (u, top) => { const q = u / top; if (q >= 1) return 0; return q < .3 ? Math.sqrt(Math.max(0, 1 - Math.pow((q - .3) / .3, 2))) : Math.pow(1 - (q - .3) / .7, 1.5); };
   const fl = Math.floor(t * 9), tl = .62 + hz(fl, 5) * .18, tl2 = .5 + hz(fl, 9) * .2;   // a main tongue and a side tongue that change height each beat
   for (let y = 0; y < fh; y++){
