@@ -6404,7 +6404,8 @@ const WALK_K = .075;
 function metAt(v){ const S = Math.max(0, v) * 1000 / 60, walk = WALK_K * S, run = .2 * S, w = v <= 6.4 ? 0 : v >= 8 ? 1 : (v - 6.4) / 1.6; return 1 + (walk + (run - walk) * w) / 3.5; }
 /* v120: "1 MET" is not the same for everyone. Standard tables assume 1 kcal/kg/h; your own resting rate (Mifflin-St Jeor from weight, height, age, sex) is used when known, kept within -15%..+10% so a typo can't skew it. */
 function rmrK(){ try { const b = body(); if (b.kg > 30 && b.cm > 120 && b.age > 10 && b.sex){ const r = (10 * b.kg + 6.25 * b.cm - 5 * b.age + (b.sex === 'male' ? 5 : -161)) / (24 * b.kg); return Math.max(.85, Math.min(1.1, r)); } } catch(_){} return 1; }
-function paceCalc(steps, secs, kg){ if (!(steps > 0) || !(secs > 0)) return {kcal:0, km:0, h:0, v:0}; const c = steps / secs * 60, L = stepLenAt(c), km = steps * L / 1000, h = secs / 3600, v = km / h; return {kcal:(metAt(v) - 1) * kg * h * rmrK(), km, h, v}; }   // net kcal: resting energy is already in the daily budget
+function paceCalc(steps, secs, kg){ if (!(steps > 0) || !(secs > 0)) return {kcal:0, km:0, h:0, v:0}; if (steps / secs * 60 > 200) secs = steps * .6;   /* v148: no human steps faster than ~200/min; a higher number means the phone delivered the steps in a burst, so the timing is wrong -> treat as a normal 100/min walk, never as a sprint */
+  const c = steps / secs * 60, L = stepLenAt(c), km = steps * L / 1000, h = secs / 3600, v = km / h; return {kcal:(metAt(v) - 1) * kg * h * rmrK(), km, h, v}; }   // net kcal: resting energy is already in the daily budget
 
 /* ---- v120: step coaching (ideas from the open-source Tally app, MIT): pace projection, quiet goal suggestion, streak that survives a rest day ---- */
 function stepProject(n, goal){   // awake window 07:00-23:00 (a midnight-to-midnight pace would punish sleep); null when too early to say
@@ -6440,6 +6441,7 @@ function stepBands(k){
   const a = [0, 0, 0, 0, 0, 0, 0, 0], add = arr => { if (Array.isArray(arr)) arr.forEach((x, i) => { if (i < 8) a[i] += +x || 0; }); };
   add((progress.stepsPace || {})[k]); add((progress.stepsPaceW || {})[k]);
   for (let i = 0; i < 8; i += 2) if (a[i] > 0 && !(a[i + 1] > 0)){ a[i] = 0; a[i + 1] = 0; }   // v111: steps with no measured time are unknown speed, not silently lost (they fall into the default below)
+  for (let i = 0; i < 8; i += 2) if (a[i] > 0 && a[i] / a[i + 1] * 60 > 200){ const m = a[i]; a[i] = 0; a[i + 1] = 0; a[2] += m; a[3] += m * .6; }   // v148: bursts recorded in old data (e.g. 438 steps/min) are moved to the normal-walk band
   const n = pdDay(k); let known = 0; for (let i = 0; i < 8; i += 2) known += a[i];
   if (n > 0 && known > n){ const f = n / known; for (let i = 0; i < 8; i++) a[i] *= f; known = n; }   // v111: two sources can never explain more steps than the day has, so a step is never counted twice
   const rest = Math.max(0, n - known); if (rest > 0){ a[2] += rest; a[3] += rest * .6; }   // steps with no pace data count as a normal walk (100 steps/min)
@@ -12567,7 +12569,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v147';
+const APP_VER = 'tracky-v148';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
