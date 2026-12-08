@@ -6830,9 +6830,12 @@ function walkFinish(r){
   const t0 = WALK.t0 > 0 ? WALK.t0 : Date.now(), sid = 'w' + Math.round(t0 / 1000); if (WALK.finId === sid) return;   // the service end and the stop button can both arrive: record once
   WALK.finId = sid; walkClearLive(); clearInterval(WALK.tick); WALK.on = false; const now = r.end || Date.now(), steps = Math.max(0, Math.round(r.steps || 0)), mov = Math.max(0, +r.mov || 0), minRaw = mov / 60, min = WALK.t0 > 0 ? Math.min(minRaw, Math.max(0, (now - t0) / 60000) + .5) : minRaw, km = Math.max(0, r.km || 0), v = min > 0 ? km / (min / 60) : 0; let cal = 0;
   const dur = Math.max(0, Math.min(86400, Math.round((now - t0 - (WALK.pausedMs || 0) - (WALK.paused ? now - (WALK.pauseT || now) : 0)) / 1000)));
-  if (km >= .25 && steps >= 250 && v >= 1.5){                          // enough data: learn the real step length for this pace
-    const L = km * 1000 / steps, cad = steps / min;
-    if (L > .35 && L < 1.4 && cad > 40 && cad < 220){ const b = cad < 85 ? 0 : cad < 110 ? 1 : cad < 135 ? 2 : 3; progress.stepCal = progress.stepCal || [0, 0, 0, 0]; progress.stepCal[b] = progress.stepCal[b] > 0 ? progress.stepCal[b] * .6 + L * .4 : L; cal = progress.stepCal[b]; }
+  if (km >= .6 && steps >= 600 && v >= 2){   // v159: learn step length only from a long walk, and only after two walks in the same pace band agree (GPS on short or weak walks is too noisy)
+    const L = km * 1000 / steps, cad = steps / min, mdl = heightM() * strideRatio(cad);
+    if (L > .35 && L < 1.4 && cad > 40 && cad < 220 && L > mdl * .75 && L < mdl * 1.25){
+      const b = cad < 85 ? 0 : cad < 110 ? 1 : cad < 135 ? 2 : 3; progress.stepCal = progress.stepCal || [0, 0, 0, 0]; progress.stepCalP = progress.stepCalP || [0, 0, 0, 0]; const pend = progress.stepCalP[b];
+      if (pend > 0 && Math.abs(L - pend) / pend <= .12){ const avg = (L + pend) / 2; progress.stepCal[b] = progress.stepCal[b] > 0 ? progress.stepCal[b] * .6 + avg * .4 : avg; }
+      progress.stepCalP[b] = L; cal = progress.stepCal[b] || 0; }
   }
   const cadF = min > 0 ? steps / min : 0, type = (v > 9 && min > 0 && cadF < 60) ? 'veh' : (v >= 7.2 && (steps < 50 || cadF >= 115)) ? 'run' : v >= 1.6 ? 'walk' : 'still';
   WALK.sum = {id:sid, t0, km, min, dur, v, kcal:r.kcal || 0, steps, cal, route:walkRoute().slice()};
@@ -12666,7 +12669,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v158';
+const APP_VER = 'tracky-v160';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -13089,10 +13092,13 @@ setTimeout(() => { try { const W = wcAll(), cur = weekStart(todayKey()), k = Obj
 /* ===== v157: Android home-screen widget: today's workout, week streak, steps ===== */
 let WG_T = null, WG_LAST = '';
 function widgetPush(){
-  try { const P = NATIVE.ok && NATIVE.ped(); if (!P || !P.setWidget) return; const ar = LANG === 'ar', done = doneTodayDay(), nid = nextDayId(), nd = done || (nid && state.days.find(d => d.id === nid));
-    const title = !state.days.length ? 'Tracky' : done ? (ar ? '✅ خلصت: ' : '✅ Done: ') + done.name : (ar ? 'تمرين النهاردة: ' : 'Today: ') + (nd ? nd.name : '');
-    const sub = !state.days.length ? (ar ? 'افتح Tracky وابني خطتك' : 'Open Tracky and build your plan') : done ? (ar ? 'شغل ممتاز! كمّل بالأكل والراحة' : 'Great work. Eat well and rest.') : nd ? (nd.exercises || []).length + (ar ? ' تمرين · اضغط للبدء' : ' exercises · tap to start') : '';
-    const o = {title, sub, streak:+progress.streakDays || 0, steps:Math.round(pdDay(todayKey())), goal:Math.round(stepGoal())}, k = JSON.stringify(o); if (k === WG_LAST) return; WG_LAST = k; P.setWidget(o); } catch(e){}
+  try { const P = NATIVE.ok && NATIVE.ped(); if (!P || !P.setWidget) return; const ar = LANG === 'ar', fr = LANG === 'fr', done = doneTodayDay(), nid = nextDayId(), nd = done || (nid && state.days.find(d => d.id === nid)), tk = todayKey(), ws = weekStart(tk);
+    const title = !state.days.length ? 'Tracky' : done ? (ar ? '✅ خلصت: ' : fr ? '✅ Fait : ' : '✅ Done: ') + done.name : (ar ? 'النهاردة: ' : fr ? "Aujourd'hui : " : 'Today: ') + (nd ? nd.name : '');
+    const sub = !state.days.length ? (ar ? 'ابني خطتك الأول' : fr ? 'Crée ton plan' : 'Build your plan first') : done ? (ar ? 'شغل ممتاز! كمّل بالأكل والراحة' : fr ? 'Beau travail ! Mange bien et repose-toi' : 'Great work. Eat well and rest.') : nd ? (nd.exercises || []).length + (ar ? ' تمرين · اضغط للبدء' : fr ? ' exercices · touche pour commencer' : ' exercises · tap to start') : '';
+    const days = new Set(sessions.map(x => localKey(x.date))), week = [0, 1, 2, 3, 4, 5, 6].map(i => days.has(shiftDays(ws, i)) ? '1' : '0').join(''), nW = week.split('1').length - 1, today = Math.max(0, Math.min(6, dayDiff(tk, ws)));
+    let kc = 0; try { kc = dayTotals(tk).total || 0; } catch(e){}
+    const foot = '🔥 ' + (+progress.streakDays || 0) + (ar ? ' أسبوع' : fr ? ' sem.' : ' wk') + '  ·  ' + nW + '/' + weekGoal() + (ar ? ' تمارين' : fr ? ' séances' : ' workouts') + (kc > 0 ? '  ·  ' + Math.round(kc) + ' kcal' : '');
+    const o = {title, sub, foot, week, wd: ar ? 'ن,ث,ر,خ,ج,س,ح' : fr ? 'L,M,M,J,V,S,D' : 'M,T,W,T,F,S,S', lbl: ar ? 'خطوة' : fr ? 'pas' : 'steps', today, streak:+progress.streakDays || 0, steps:Math.round(pdDay(tk)), goal:Math.round(stepGoal())}, k = JSON.stringify(o); if (k === WG_LAST) return; WG_LAST = k; P.setWidget(o); } catch(e){}
 }
 function widgetSoon(){ clearTimeout(WG_T); WG_T = setTimeout(widgetPush, 1500); }
 { const _rh = renderHome; renderHome = function(){ const r = _rh.apply(this, arguments); widgetSoon(); return r; }; }
