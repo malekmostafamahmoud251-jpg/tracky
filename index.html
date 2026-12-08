@@ -1640,7 +1640,13 @@ html.ug-lock,html.ug-lock body{overflow:hidden!important}
 body.simple .gscard{margin-top:0}body.simple .tab[data-tab="charts"],body.simple .tab.ai{display:none}body.simple #homeBox>.hgrid:last-child{display:none}
 .hcard.hasfl{position:relative}.hcard.hasfl .pfxfl{opacity:.95}
 html.ov-lock,html.ov-lock body{overflow:hidden!important;overscroll-behavior:none}
-.sess.hsx{content-visibility:auto;contain-intrinsic-size:auto 76px}.overlay,.overlay .modal{overscroll-behavior:contain}
+.sess.hsx{content-visibility:auto;contain-intrinsic-size:auto 76px}
+/* v156: smoother scrolling and taps */
+button,a,label,select,summary,.xrow,.chip{touch-action:manipulation}
+.xrow{content-visibility:auto;contain-intrinsic-size:auto 58px}
+.modal,.overlay .modal{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+body.lowfx *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.lowfx .overlay{background:rgba(8,10,16,.82)}.overlay,.overlay .modal{overscroll-behavior:contain}
 @media (prefers-reduced-motion:reduce){#updBtn.spin{animation:none}}
 
 /* ---- v117: calmer Progress / Profile / History layout ---- */
@@ -1927,7 +1933,7 @@ html.ov-lock,html.ov-lock body{overflow:hidden!important;overscroll-behavior:non
 <div class="overlay conf achov" id="modalAch"><div class="achcard" id="achCard"></div></div>
 <div class="overlay" id="modalSettings"><div class="modal"><h3 style="display:flex;justify-content:space-between;align-items:center">⚙️ Settings <button class="icon" onclick="closeModal('modalSettings')" aria-label="Close">✕</button></h3>
   <div class="fg"><label>Units</label><select id="unitSel"><option value="kg">Kilograms (kg)</option><option value="lb">Pounds (lb)</option></select></div>
-  <div class="fg"><label>Rest timer</label><button class="sec tiny" type="button" onclick="openRest()">⏱️ Rest timer settings</button><div style="display:flex;gap:.8rem;align-items:center;margin-top:.6rem"><input type="checkbox" id="animOn" style="width:24px;height:24px"><span>Animations and effects</span></div></div>
+  <div class="fg"><label>Rest timer</label><button class="sec tiny" type="button" onclick="openRest()">⏱️ Rest timer settings</button><div style="display:flex;gap:.8rem;align-items:center;margin-top:.6rem"><input type="checkbox" id="animOn" style="width:24px;height:24px"><span>Animations and effects</span></div><div style="display:flex;gap:.8rem;align-items:center;margin-top:.6rem"><input type="checkbox" id="pfxOnChk" style="width:24px;height:24px"><span>Pixel effects (set numbers, rest flame, big wins)</span></div></div>
   <div class="fg"><label>Workout reminder</label><div style="display:flex;gap:.8rem;align-items:center;margin-bottom:.6rem"><input type="checkbox" id="remOn" style="width:24px;height:24px"><input type="time" id="remTime"></div><div class="optrow" id="remDays" style="display:flex;gap:.4rem;flex-wrap:wrap"></div><small class="insight2">Works while Tracky is open or running in the background.</small></div>
   <div class="fg"><label>Smart alerts</label><div style="display:flex;gap:.8rem;align-items:center;margin-bottom:.5rem"><input type="checkbox" id="alStreak" style="width:24px;height:24px"><span>Streak alerts (forgot to log, streak at risk)</span></div><div style="display:flex;gap:.8rem;align-items:center"><input type="checkbox" id="alReport" style="width:24px;height:24px"><span>Monthly report and photo check-in</span></div><small class="insight2">Shown in the app, and as phone notifications while Tracky is open or in the background.</small>
     <div style="display:flex;gap:.8rem;align-items:center;margin-top:.8rem"><input type="checkbox" id="alPush" style="width:24px;height:24px"><span>Phone notifications when the app is closed</span></div>
@@ -1969,6 +1975,6 @@ html.ov-lock,html.ov-lock body{overflow:hidden!important;overscroll-behavior:non
 <script>try{var __r=JSON.parse(localStorage.getItem('trackyResume')||'null');if(__r&&Date.now()-__r.t<43200000)document.documentElement.classList.add('resume')}catch(e){}</script><div id="splash" aria-label="Tracky is loading"><div class="sp-glow"></div><div class="sp-logo"><i class="sp-ring"></i><i class="sp-ring r2"></i><img src="icons/icon-512.png" alt="Tracky logo"></div><div class="sp-word" aria-hidden="true"><i>T</i><i>R</i><i>A</i><i>C</i><i>K</i><i>Y</i></div><div class="sp-tag">Build · Track · Coach</div><div class="sp-bar"><i></i></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=78cf1637" defer></script>
+<script src="app.js?v=7afb7c6e" defer></script>
 </body>
 </html>
