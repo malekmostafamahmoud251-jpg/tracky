@@ -12680,7 +12680,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v161';
+const APP_VER = 'tracky-v163';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -13117,10 +13117,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) widge
 setInterval(widgetSoon, 60000); setTimeout(widgetPush, 5000);
 
 /* ===== v161: daily quests + daily chest + boss reward + next-unlock tracker (rewards = 👻 ghost points, spent in the Store) ===== */
-let DQ_MEALS = {k:'', t:0, n:0};
+var DQ_MEALS = {k:'', t:0, n:0};
 function dqMeals(k){ const now = Date.now(); if (DQ_MEALS.k === k && now - DQ_MEALS.t < 15000) return DQ_MEALS.n; let n = 0; try { n = (((JSON.parse(window.NUT.dump()) || {}).days || {})[k] || {meals:[]}).meals.length; } catch(e){} DQ_MEALS = {k, t:now, n}; return n; }
-const dqSetsOn = k => sessions.reduce((a, s) => localKey(s.date) === k && !s.cardio ? a + (s.exercises || []).reduce((n, e) => n + (e.sets || []).length, 0) : a, 0);
-const DQ_GROUPS = [
+var dqSetsOn = k => sessions.reduce((a, s) => localKey(s.date) === k && !s.cardio ? a + (s.exercises || []).reduce((n, e) => n + (e.sets || []).length, 0) : a, 0);
+var DQ_GROUPS = [
   [{id:'train', e:'🏋️', t:'Finish a workout', gp:30, goal:() => 1, cur:k => sessions.some(s => localKey(s.date) === k && !s.cardio) ? 1 : 0},
    {id:'sets', e:'🎯', t:'Log 12 sets', gp:25, goal:() => 12, cur:dqSetsOn}],
   [{id:'steps', e:'👟', t:'Hit your step goal', gp:25, goal:() => stepGoal(), cur:k => Math.round(pdDay(k))},
@@ -13146,8 +13146,9 @@ function dqOpen(){
   showToast((jack ? '🎰 JACKPOT! ' : '🎁 ') + '+' + gp + ' 👻'); renderHome();
 }
 function dqNext(){ const E = ec(), c = GH_SHOP.filter(x => !E.own[x.id] && !ghLock(x)).sort((a, b) => a.price - b.price); return c[0] ? {it:c[0], gp:E.gp} : null; }
-function dqHtml(){
-  if (!state.days.length || settings.simple) return '';
+function dqHtml(){ try { return dqHtml0(); } catch(e){ return ''; } }   // v162: can run before this block is initialised at startup; never break the home screen
+function dqHtml0(){
+  if (!state.days.length || settings.simple || !DQ_GROUPS) return '';
   dqSync(true); const k = todayKey(), D = dqState(), Q = dqToday(), n = Q.filter(q => D.done[q.id]).length, all = n === Q.length, C = progress.dqChest || {streak:0, last:''}, nx = dqNext(), E = ec();
   const rows = Q.map(q => { const c = Math.min(q.cur(k), q.goal()), ok = !!D.done[q.id];
     return `<div class="dqr${ok ? ' ok' : ''}"><span class="dqe">${ok ? '✅' : q.e}</span><div class="dqm"><b>${escapeHTML(tr(q.t))}</b><div class="dqb"><i style="width:${Math.round(c / q.goal() * 100)}%"></i></div><small>${c.toLocaleString('en-US')} / ${q.goal().toLocaleString('en-US')}</small></div><em>+${q.gp} 👻</em></div>`; }).join('');
@@ -13158,6 +13159,7 @@ function dqHtml(){
   return `<div class="gscard dqc"><div class="gsh"><b>🗓️ ${escapeHTML(tr('Daily quests'))}</b><span>${n}/${Q.length}</span><span class="dqgp">👻 ${E.gp}</span></div>${rows}${chest}${next}</div>`;
 }
 setInterval(() => { try { dqSync(); } catch(e){} }, 60000);
+setTimeout(() => { try { renderHome(); } catch(e){} }, 0);
 /* ===== v144: getting-started checklist + simple mode ===== */
 function gsSteps(){
   let meal = false; try { const d = (JSON.parse(window.NUT.dump()) || {}).days || {}; meal = Object.keys(d).some(k => (d[k].meals || []).length); } catch(e){}
