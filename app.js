@@ -1094,6 +1094,17 @@ Start|ابدأ|Commencer
 Monthly check-in|الفحص الشهري|Bilan mensuel
 Weight, a photo and 3 quick questions. See how you progressed.|الوزن وصورة و3 أسئلة سريعة. شوف اتقدمت قد إيه.|Poids, une photo et 3 questions. Voyez vos progrès.
 Getting started|ابدأ من هنا|Pour commencer
+Log 12 sets|سجّل 12 مجموعة|Enregistre 12 séries
+Hit your step goal|حقّق هدف الخطوات|Atteins ton objectif de pas
+Walk 5,000 steps|امشِ 5,000 خطوة|Marche 5 000 pas
+Log 3 meals|سجّل 3 وجبات|Enregistre 3 repas
+Chest opened|اتفتح الصندوق|Coffre ouvert
+day chest streak|يوم متتالي للصندوق|jours de coffre d'affilée
+Open daily chest|افتح صندوق النهاردة|Ouvre le coffre du jour
+Finish all 3 to open today's chest|خلّص المهام الـ3 عشان تفتح صندوق النهاردة|Termine les 3 pour ouvrir le coffre du jour
+keep your chest streak|حافظ على سلسلة الصندوق|garde ta série de coffres
+You can buy it now! Tap to open the store|تقدر تشتريها دلوقتي! اضغط لفتح المتجر|Tu peux l'acheter ! Touche pour ouvrir la boutique
+Daily quests|المهام اليومية|Quêtes du jour
 Hide|إخفاء|Masquer
 Create your training plan|اعمل خطة التمرين بتاعتك|Créez votre programme
 Finish your first workout|خلّص أول تمرين|Terminez votre première séance
@@ -2717,7 +2728,7 @@ function renderChar(){
   $('quests').innerHTML = QUESTS.map(q => prog(q, q.val(wk))).join('');
   $('mchal').innerHTML = MCH.map(c => prog(c, c.val(cm))).join('');
   const bi = bossInfo();
-  $('boss').innerHTML = !bi.hp ? '<p class="insight">Train this week to summon a boss next week.</p>' : `<div class="goal${bi.dead ? ' done' : ''}"><div class="goal-h"><span>👹 ${bi.name}</span><span style="color:var(--accent)">for fun · no XP</span></div><div class="track"><div style="width:${Math.min(100, bi.dmg / bi.hp * 100)}%;background:var(--danger)"></div></div><div class="goal-v" style="margin:.4rem 0 0"><span>${Math.round(bi.dmg).toLocaleString()} kg / ${bi.hp.toLocaleString()} kg</span></div></div><p class="insight">${bi.dead ? 'Boss defeated!' : 'Lift ' + Math.round(bi.hp - bi.dmg).toLocaleString() + ' kg more to defeat the boss.'}</p>`;
+  $('boss').innerHTML = !bi.hp ? '<p class="insight">Train this week to summon a boss next week.</p>' : `<div class="goal${bi.dead ? ' done' : ''}"><div class="goal-h"><span>👹 ${bi.name}</span><span style="color:var(--accent)">+150 👻 reward</span></div><div class="track"><div style="width:${Math.min(100, bi.dmg / bi.hp * 100)}%;background:var(--danger)"></div></div><div class="goal-v" style="margin:.4rem 0 0"><span>${Math.round(bi.dmg).toLocaleString()} kg / ${bi.hp.toLocaleString()} kg</span></div></div><p class="insight">${bi.dead ? 'Boss defeated!' : 'Lift ' + Math.round(bi.hp - bi.dmg).toLocaleString() + ' kg more to defeat the boss.'}</p>`;
 }
 $('charBox').addEventListener('click', e => {
   if (e.target.closest('#avatarDel')){ delete settings.avatar; save(); renderChar(); renderHero(); }
@@ -5922,7 +5933,7 @@ function renderHome(){
   const nxt = state.days.find(d => d.id === nextDayId()) || state.days[0], dn = doneTodayDay(), day = dn || nxt, exs = (dn ? nxt : day).exercises || [], r = rpg(), wk = weekAgg()[weekStart(todayKey())] || {days:new Set()}, goal = weekGoal(), today = todayKey();
   const done = !!dn, last = sessions.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).pop();
   const ckb = (ckDue() && settings.weighSnooze !== todayKey()) ? `<div class="ckbanner"><div class="ckb-t"><b>📅 ${escapeHTML(tr('Monthly check-in'))}</b><small>${escapeHTML(tr(settings.ckSkips ? 'Still waiting for you. It takes one minute.' : 'Weight, a photo and 3 quick questions. See how you progressed.'))}</small></div><div class="ckb-b"><button type="button" onclick="openCheckin()">${escapeHTML(tr('Start'))}</button><button type="button" class="sec tiny" onclick="skipCheckin()">${escapeHTML(tr('Later'))}</button></div></div>` : '';
-  box.innerHTML = gs + ckb + mvHintHtml() + (done
+  box.innerHTML = gs + dqHtml() + ckb + mvHintHtml() + (done
     ? `<div class="homecard"><small>${tr('Done today ✅')}</small><h2>${escapeHTML(day.name)}</h2>
     <p>⭐ ${tr('Up next')}: <b>${escapeHTML(nxt.name)}</b> · ${exs.length} ${tr('exercises')}${exs.length ? ' · ' + exs.slice(0,2).map(e => escapeHTML(e.name)).join(', ') + (exs.length > 2 ? '…' : '') : ''}</p>
     <button class="startbtn" onclick="startToday('${nxt.id}')">▶ ${tr('Start')} ${escapeHTML(nxt.name)}</button>
@@ -12669,7 +12680,7 @@ window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.item
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v160';
+const APP_VER = 'tracky-v161';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -13105,6 +13116,48 @@ function widgetSoon(){ clearTimeout(WG_T); WG_T = setTimeout(widgetPush, 1500); 
 document.addEventListener('visibilitychange', () => { if (document.hidden) widgetPush(); });
 setInterval(widgetSoon, 60000); setTimeout(widgetPush, 5000);
 
+/* ===== v161: daily quests + daily chest + boss reward + next-unlock tracker (rewards = 👻 ghost points, spent in the Store) ===== */
+let DQ_MEALS = {k:'', t:0, n:0};
+function dqMeals(k){ const now = Date.now(); if (DQ_MEALS.k === k && now - DQ_MEALS.t < 15000) return DQ_MEALS.n; let n = 0; try { n = (((JSON.parse(window.NUT.dump()) || {}).days || {})[k] || {meals:[]}).meals.length; } catch(e){} DQ_MEALS = {k, t:now, n}; return n; }
+const dqSetsOn = k => sessions.reduce((a, s) => localKey(s.date) === k && !s.cardio ? a + (s.exercises || []).reduce((n, e) => n + (e.sets || []).length, 0) : a, 0);
+const DQ_GROUPS = [
+  [{id:'train', e:'🏋️', t:'Finish a workout', gp:30, goal:() => 1, cur:k => sessions.some(s => localKey(s.date) === k && !s.cardio) ? 1 : 0},
+   {id:'sets', e:'🎯', t:'Log 12 sets', gp:25, goal:() => 12, cur:dqSetsOn}],
+  [{id:'steps', e:'👟', t:'Hit your step goal', gp:25, goal:() => stepGoal(), cur:k => Math.round(pdDay(k))},
+   {id:'walk', e:'🚶', t:'Walk 5,000 steps', gp:15, goal:() => 5000, cur:k => Math.round(pdDay(k))}],
+  [{id:'meals', e:'🍽️', t:'Log 3 meals', gp:15, goal:() => 3, cur:dqMeals},
+   {id:'meal1', e:'🥗', t:'Log a meal', gp:10, goal:() => 1, cur:k => Math.min(1, dqMeals(k))}]
+];
+function dqToday(){ const k = todayKey(), seed = Math.floor(Date.parse(k) / 864e5); return DQ_GROUPS.map((g, i) => g[(seed + i * 3) % g.length]); }
+function dqState(){ const k = todayKey(), D = progress.dq = progress.dq || {}; if (D.k !== k){ progress.dq = {k, done:{}, chest:0}; } return progress.dq; }
+function dqGive(n, why){ const E = ec(); E.gp += n; E.led.unshift({id:'dq' + Date.now() + Math.random().toString(36).slice(2, 5), t:Date.now(), amt:n, why}); try { ghTrim(E); } catch(e){} }
+function dqSync(quiet){
+  try { const k = todayKey(), D = dqState(); let got = 0; dqToday().forEach(q => { if (!D.done[q.id] && q.cur(k) >= q.goal()){ D.done[q.id] = Date.now(); dqGive(q.gp, '✅ ' + q.t); got += q.gp; if (!quiet){ showToast('✅ ' + tr(q.t) + '  +' + q.gp + ' 👻'); try { pfxPlay('questComplete', {at:'top'}); } catch(e){} } } });
+    const wk = weekStart(k), bi = bossInfo(); progress.bossPaid = progress.bossPaid || {};
+    if (bi.dead && !progress.bossPaid[wk]){ progress.bossPaid[wk] = 1; dqGive(150, '👹 ' + bi.name); got += 150; setTimeout(() => showToast('👹 ' + tr('Boss defeated!') + '  +150 👻'), 900); }
+    if (got) save(); } catch(e){}
+}
+function dqOpen(){
+  const k = todayKey(), D = dqState(); if (D.chest || dqToday().some(q => !D.done[q.id])) return;
+  const C = progress.dqChest = progress.dqChest || {streak:0, last:''}; C.streak = C.last === shiftDays(k, -1) ? C.streak + 1 : 1; C.last = k;
+  const jack = Math.random() < .08, mult = 1 + Math.min(6, C.streak - 1) * .1, gp = Math.round((35 + Math.random() * 45) * (jack ? 3 : 1) * mult);
+  D.chest = gp; dqGive(gp, jack ? '🎁 Daily chest · JACKPOT' : '🎁 Daily chest'); save(); buzz([60, 30, 60, 30, 140]);
+  try { pfxPlay('chestOpen', {at:'low'}); if (animOn()) confetti(jack ? 160 : 70, .5, .5, jack ? 1.4 : 1); } catch(e){}
+  showToast((jack ? '🎰 JACKPOT! ' : '🎁 ') + '+' + gp + ' 👻'); renderHome();
+}
+function dqNext(){ const E = ec(), c = GH_SHOP.filter(x => !E.own[x.id] && !ghLock(x)).sort((a, b) => a.price - b.price); return c[0] ? {it:c[0], gp:E.gp} : null; }
+function dqHtml(){
+  if (!state.days.length || settings.simple) return '';
+  dqSync(true); const k = todayKey(), D = dqState(), Q = dqToday(), n = Q.filter(q => D.done[q.id]).length, all = n === Q.length, C = progress.dqChest || {streak:0, last:''}, nx = dqNext(), E = ec();
+  const rows = Q.map(q => { const c = Math.min(q.cur(k), q.goal()), ok = !!D.done[q.id];
+    return `<div class="dqr${ok ? ' ok' : ''}"><span class="dqe">${ok ? '✅' : q.e}</span><div class="dqm"><b>${escapeHTML(tr(q.t))}</b><div class="dqb"><i style="width:${Math.round(c / q.goal() * 100)}%"></i></div><small>${c.toLocaleString('en-US')} / ${q.goal().toLocaleString('en-US')}</small></div><em>+${q.gp} 👻</em></div>`; }).join('');
+  const chest = D.chest ? `<div class="dqchest opened">🎁 ${escapeHTML(tr('Chest opened'))} <b>+${D.chest} 👻</b>${C.streak > 1 ? ' · 🔥 ' + C.streak + ' ' + escapeHTML(tr('day chest streak')) : ''}</div>`
+    : all ? `<button type="button" class="startbtn dqopen" onclick="dqOpen()">🎁 ${escapeHTML(tr('Open daily chest'))}</button>`
+    : `<div class="dqchest">🎁 ${escapeHTML(tr('Finish all 3 to open today\'s chest'))}${C.last === shiftDays(k, -1) && C.streak ? ' · 🔥 ' + escapeHTML(tr('keep your chest streak')) + ' (' + C.streak + ')' : ''}</div>`;
+  const next = nx ? `<div class="dqnext" onclick="document.querySelector('.tab[data-tab=store]').click()"><span>${nx.it.e}</span><div class="dqm"><b>${escapeHTML(tr('Next reward'))}: ${escapeHTML(tr(nx.it.name))}</b><div class="dqb"><i style="width:${Math.min(100, Math.round(nx.gp / nx.it.price * 100))}%"></i></div><small>${nx.gp >= nx.it.price ? escapeHTML(tr('You can buy it now! Tap to open the store')) : nx.gp + ' / ' + nx.it.price + ' 👻'}</small></div></div>` : '';
+  return `<div class="gscard dqc"><div class="gsh"><b>🗓️ ${escapeHTML(tr('Daily quests'))}</b><span>${n}/${Q.length}</span><span class="dqgp">👻 ${E.gp}</span></div>${rows}${chest}${next}</div>`;
+}
+setInterval(() => { try { dqSync(); } catch(e){} }, 60000);
 /* ===== v144: getting-started checklist + simple mode ===== */
 function gsSteps(){
   let meal = false; try { const d = (JSON.parse(window.NUT.dump()) || {}).days || {}; meal = Object.keys(d).some(k => (d[k].meals || []).length); } catch(e){}
