@@ -10769,8 +10769,13 @@ function dsIcons(){
   const _ge = ghEquip; ghEquip = function(id, on){ const it = GH_SHOP.find(x => x.id === id), had = charId(); _ge.apply(this, arguments); if (it && it.slot === 'char'){ applyChar(); if (charId() !== had) setTimeout(() => charCheer(charDef().win), 250); } };
   const _gp = ghPreview; ghPreview = function(it){
     if (it.slot !== 'char') return _gp(it);
-    return `<div class="gp gp-ch" style="--c:${it.col}"><img alt="" src="${charImg(it.id, 96, CHARS[it.id].flex, 3)}"></div>`;
+    return `<div class="gp gp-ch" style="--c:${it.col}"><img alt="" data-chl="${it.id}" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="></div>`;   // v164: drawn only when it scrolls into view (the store used to draw every character at once)
   };
+  function chLazy(){ const imgs = [...document.querySelectorAll('img[data-chl]')]; if (!imgs.length) return;
+    const fill = im => { const id = im.dataset.chl; im.removeAttribute('data-chl'); if (!CHARS[id]) return; try { im.src = charImg(id, 96, CHARS[id].flex, 3); } catch(e){} };
+    if ('IntersectionObserver' in window){ const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting){ io.unobserve(e.target); setTimeout(() => fill(e.target), 0); } }), {rootMargin:'160px'}); imgs.forEach(im => io.observe(im)); }
+    else imgs.forEach((im, i) => setTimeout(() => fill(im), i * 40)); }
+  { const _rs = renderStore; renderStore = function(){ const r = _rs.apply(this, arguments); try { chLazy(); } catch(e){} return r; }; }
   /* profile: hide the old designer button, show the character name + swap link */
   { const _rc2 = renderChar; renderChar = function(){ _rc2(); try { const b = $('pxEditBtn'); if (b){ const c = charDef(); b.outerHTML = `<div class="charcap"><b>${escapeHTML(c.name)}</b><button type="button" class="sec tiny" data-go-char="1">🛍️ <span>More characters</span></button></div>`; } } catch(e){} }; }
   document.addEventListener('click', e => { if (!e.target.closest('[data-go-char]')) return; GH_CAT = 'Character'; document.querySelector('.tab[data-tab="store"]').click(); setTimeout(() => { try { renderStore(); } catch(_){} }, 80); });
@@ -12675,12 +12680,12 @@ window.coachRound = coachRound; window.offerActs = offerActs;
 /* ---------- init ---------- */
 nLoad(); renderFood(); try { renderHome(); } catch(e){}
 
-window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.items.map(i => [i.f.k, i.g]), bad:P.bad}; }, local:t => { const L = fcLocal(t); return L && L.text; }, dump:() => JSON.stringify(NU), load:o => { if (!o || typeof o !== 'object' || Array.isArray(o)) return; try { localStorage.setItem(NK, JSON.stringify(o)); } catch(e){} nLoad(); try { refresh(); } catch(e){} }, _t:{bcValid, offLookup, parseMeal, searchFoods, targetFor, adaptive, statsFor, ACT, parseActs, NU:() => NU}, report:openReport, open:st => { openFood({stage:st}); }, active:nutriActive, mealsToday:() => peek(todayKey()).meals.length, remPlan:() => { const r = NU.set && NU.set.rem; if (!r || !r.on) return []; const have = {}; peek(todayKey()).meals.forEach(m => { have[m.meal] = 1; }); return [['b', 'breakfast'], ['l', 'lunch'], ['d', 'dinner']].map(([k, m]) => ({k, t:r[k], done:!!have[m]})); }, protPct:() => { const t = targetFor(todayKey()); return Math.round(sumM(peek(todayKey()).meals).p / t.p * 100); }};
+window.NUT = {parse:t => { const P = parseMeal(fcClean(t)); return {items:P.items.map(i => [i.f.k, i.g]), bad:P.bad}; }, local:t => { const L = fcLocal(t); return L && L.text; }, mealsOn:k => ((NU.days[k] || {}).meals || []).length, anyMeal:() => Object.keys(NU.days).some(k => ((NU.days[k] || {}).meals || []).length), dump:() => JSON.stringify(NU), load:o => { if (!o || typeof o !== 'object' || Array.isArray(o)) return; try { localStorage.setItem(NK, JSON.stringify(o)); } catch(e){} nLoad(); try { refresh(); } catch(e){} }, _t:{bcValid, offLookup, parseMeal, searchFoods, targetFor, adaptive, statsFor, ACT, parseActs, NU:() => NU}, report:openReport, open:st => { openFood({stage:st}); }, active:nutriActive, mealsToday:() => peek(todayKey()).meals.length, remPlan:() => { const r = NU.set && NU.set.rem; if (!r || !r.on) return []; const have = {}; peek(todayKey()).meals.forEach(m => { have[m.meal] = 1; }); return [['b', 'breakfast'], ['l', 'lunch'], ['d', 'dinner']].map(([k, m]) => ({k, t:r[k], done:!!have[m]})); }, protPct:() => { const t = targetFor(todayKey()); return Math.round(sumM(peek(todayKey()).meals).p / t.p * 100); }};
 
 })();
 
 /* ================= v65: friends-only games, settings menu, hero Build page, active update prompt ================= */
-const APP_VER = 'tracky-v163';
+const APP_VER = 'tracky-v164';
 /* 1) games: only the friends duel remains; finishing a workout now pays GP directly (no ghost hunt) */
 ghEvent = function(evId, kind, ratio){
   if (kind !== 'fin') return null;
@@ -13118,7 +13123,7 @@ setInterval(widgetSoon, 60000); setTimeout(widgetPush, 5000);
 
 /* ===== v161: daily quests + daily chest + boss reward + next-unlock tracker (rewards = 👻 ghost points, spent in the Store) ===== */
 var DQ_MEALS = {k:'', t:0, n:0};
-function dqMeals(k){ const now = Date.now(); if (DQ_MEALS.k === k && now - DQ_MEALS.t < 15000) return DQ_MEALS.n; let n = 0; try { n = (((JSON.parse(window.NUT.dump()) || {}).days || {})[k] || {meals:[]}).meals.length; } catch(e){} DQ_MEALS = {k, t:now, n}; return n; }
+function dqMeals(k){ const now = Date.now(); if (DQ_MEALS.k === k && now - DQ_MEALS.t < 15000) return DQ_MEALS.n; let n = 0; try { n = window.NUT.mealsOn(k); } catch(e){} DQ_MEALS = {k, t:now, n}; return n; }
 var dqSetsOn = k => sessions.reduce((a, s) => localKey(s.date) === k && !s.cardio ? a + (s.exercises || []).reduce((n, e) => n + (e.sets || []).length, 0) : a, 0);
 var DQ_GROUPS = [
   [{id:'train', e:'🏋️', t:'Finish a workout', gp:30, goal:() => 1, cur:k => sessions.some(s => localKey(s.date) === k && !s.cardio) ? 1 : 0},
@@ -13162,7 +13167,7 @@ setInterval(() => { try { dqSync(); } catch(e){} }, 60000);
 setTimeout(() => { try { renderHome(); } catch(e){} }, 0);
 /* ===== v144: getting-started checklist + simple mode ===== */
 function gsSteps(){
-  let meal = false; try { const d = (JSON.parse(window.NUT.dump()) || {}).days || {}; meal = Object.keys(d).some(k => (d[k].meals || []).length); } catch(e){}
+  let meal = false; try { meal = window.NUT.anyMeal(); } catch(e){}
   return [
     {ok: state.days.length > 0, t: 'Create your training plan', tab: 'builder'},
     {ok: sessions.length > 0, t: 'Finish your first workout', tab: 'train'},
